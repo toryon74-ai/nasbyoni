@@ -31,7 +31,7 @@ lm-sensors
 ethtool
 iproute2
 iputils-ping
-dnsutils
+bind9-dnsutils
 eject
 # ---- micrologiciels (cartes réseau, Wi-Fi, GPU…)
 firmware-linux-free

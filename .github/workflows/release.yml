@@ -51,7 +51,7 @@ jobs:
 
       - name: Libérer de la place
         if: ${{ !inputs.rapide }}
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
 
       - name: ISO complète (Debian 13 + live-build dans Docker)
         if: ${{ !inputs.rapide }}
@@ -64,18 +64,36 @@ jobs:
             -v "$PWD":/src -v /tmp/nbwork:/work nasbyoni-builder
           sudo chown -R "$USER" dist
 
-      # l'APK ne doit jamais empêcher la publication de l'ISO et des mises à jour
-      - name: Application Android (APK)
-        continue-on-error: true
-        uses: actions/setup-java@v4
+      - name: Publier la release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          name: nasbyoni ${{ steps.v.outputs.version }}
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          files: |
+            dist/*.iso
+            dist/*-rootfs.squashfs
+            dist/*-app.tar.gz
+            dist/SHA256SUMS
+
+  # Application Android : sur une autre machine, ajoutée à la release une fois publiée.
+  # Un échec ici n'empêche jamais la publication de l'ISO et des mises à jour.
+  apk:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}"; else V="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@v3
-        continue-on-error: true
       - uses: gradle/actions/setup-gradle@v4
-        continue-on-error: true
         with: { gradle-version: "8.9" }
       - name: Construire l'APK
-        continue-on-error: true
         env:
           NASBYONI_VERSION: ${{ steps.v.outputs.version }}
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -87,22 +105,13 @@ jobs:
             echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
           fi
+          echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > android/local.properties
           cd android && gradle --no-daemon assembleRelease
           mkdir -p ../dist
           cp app/build/outputs/apk/release/app-release.apk ../dist/nasbyoni.apk
           cp app/build/outputs/apk/release/app-release.apk ../dist/nasbyoni-${{ steps.v.outputs.version }}.apk
-          (cd ../dist && sha256sum nasbyoni*.apk >> SHA256SUMS)
-
-      - name: Publier la release
+      - name: Ajouter l'APK à la release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.v.outputs.tag }}
-          name: nasbyoni ${{ steps.v.outputs.version }}
-          generate_release_notes: true
-          fail_on_unmatched_files: false
-          files: |
-            dist/*.apk
-            dist/*.iso
-            dist/*-rootfs.squashfs
-            dist/*-app.tar.gz
-            dist/SHA256SUMS
+          tag_name: v${{ steps.v.outputs.version }}
+          files: dist/*.apk

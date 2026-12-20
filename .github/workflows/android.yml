@@ -5,7 +5,7 @@ name: Application Android
 on:
   workflow_dispatch:
   push:
-    paths: ["android/**"]
+    paths: ["android/**", ".github/workflows/android.yml"]
 
 jobs:
   apk:
@@ -14,7 +14,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - name: Construire
@@ -28,6 +27,7 @@ jobs:
             echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
           fi
+          echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > android/local.properties
           cd android && gradle --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
