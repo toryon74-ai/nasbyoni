@@ -39,10 +39,13 @@ jobs:
           echo "tag=v$V" >> "$GITHUB_OUTPUT"
           sed -i "0,/^version = \".*\"/s//version = \"$V\"/" backend/Cargo.toml
 
+      - uses: actions/setup-node@v4
+        if: ${{ inputs.rapide }}
+        with: { node-version: "20" }
+
       - name: Mise à jour rapide seulement
         if: ${{ inputs.rapide }}
         run: |
-          sudo apt-get update && sudo apt-get install -y nodejs npm
           NASBYONI_APP_ONLY=1 NASBYONI_VERSION=${{ steps.v.outputs.version }} \
           NASBYONI_GITHUB_REPO=${{ github.repository }} bash build/build-iso.sh
 
@@ -61,13 +64,18 @@ jobs:
             -v "$PWD":/src -v /tmp/nbwork:/work nasbyoni-builder
           sudo chown -R "$USER" dist
 
+      # l'APK ne doit jamais empêcher la publication de l'ISO et des mises à jour
       - name: Application Android (APK)
+        continue-on-error: true
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: android-actions/setup-android@v3
+        continue-on-error: true
       - uses: gradle/actions/setup-gradle@v4
+        continue-on-error: true
         with: { gradle-version: "8.9" }
       - name: Construire l'APK
+        continue-on-error: true
         env:
           NASBYONI_VERSION: ${{ steps.v.outputs.version }}
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
@@ -91,6 +99,7 @@ jobs:
           tag_name: ${{ steps.v.outputs.tag }}
           name: nasbyoni ${{ steps.v.outputs.version }}
           generate_release_notes: true
+          fail_on_unmatched_files: false
           files: |
             dist/*.apk
             dist/*.iso

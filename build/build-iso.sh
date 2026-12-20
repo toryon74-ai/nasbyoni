@@ -17,7 +17,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=${NASBYONI_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/backend/Cargo.toml" | head -n1)}
 UPDATE_BASE_URL=${NASBYONI_UPDATE_BASE_URL:-https://updates.nasbyoni.local/stable}
 # dépôt GitHub qui publie les mises à jour (ex. moncompte/nasbyoni) — renseigné automatiquement par GitHub Actions
-GITHUB_REPO=${NASBYONI_GITHUB_REPO:-${GITHUB_REPOSITORY:-}}
+GITHUB_REPO=${NASBYONI_GITHUB_REPO:-${GITHUB_REPOSITORY:-toryon74-ai/nasbyoni}}
 MIRROR=${NASBYONI_MIRROR:-http://deb.debian.org/debian/}
 WORK=${NASBYONI_WORK:-$ROOT/build/work}
 DIST=$ROOT/dist
