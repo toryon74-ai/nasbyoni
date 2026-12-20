@@ -101,3 +101,7 @@ ffmpeg
 poppler-utils
 xorriso
 util-linux
+rclone
+openssl
+bzip2
+util-linux-extra
