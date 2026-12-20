@@ -191,7 +191,14 @@ pub fn spawn_checker(st: AppState) {
         tokio::time::sleep(std::time::Duration::from_secs(90)).await;
         loop {
             if conf(&st).auto_check && !st.cfg.dev_mode {
-                check(&st).await;
+                let v = check(&st).await;
+                if v["available"] == true {
+                    let latest = v["latest"].as_str().unwrap_or("").to_string();
+                    crate::notify::send(&st, crate::notify::Level::Info, "update",
+                        &format!("Mise à jour nasbyoni {latest} disponible"),
+                        &format!("Version actuelle : {}. Installez-la dans Paramètres › Mises à jour.", v["current"].as_str().unwrap_or("?")),
+                        Some(&format!("update:{latest}")), u64::MAX);
+                }
             }
             tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
         }

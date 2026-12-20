@@ -329,6 +329,42 @@ async fn upload(u: AuthUser, State(st): State<AppState>, Query(q): Query<PathQ>,
     Ok(Json(json!({ "saved": saved })))
 }
 
+/// Envoi depuis l'appli Android (jeton d'appareil, droits de son propriétaire).
+/// Le dossier de destination est créé au besoin (ex. /DATA/Photos/Téléphone de Jean/2026-12).
+async fn device_upload(d: crate::notify::DeviceUser, State(st): State<AppState>, Query(q): Query<PathQ>, mp: Multipart) -> ApiResult<Json<Value>> {
+    let u = d.user;
+    can_write(&u)?;
+    // le dossier le plus proche qui existe doit être autorisé ; le reste est créé (noms simples seulement)
+    let want = PathBuf::from(&q.path);
+    let mut base = want.clone();
+    let mut rest: Vec<String> = vec![];
+    while !base.exists() {
+        let n = base.file_name().map(|n| n.to_string_lossy().to_string()).ok_or_else(|| ApiError::bad("chemin invalide"))?;
+        if n == ".." || n == "." || n.starts_with('.') || n.len() > 120 {
+            return Err(ApiError::bad("nom de dossier invalide"));
+        }
+        rest.insert(0, n);
+        base = base.parent().ok_or_else(|| ApiError::bad("chemin invalide"))?.to_path_buf();
+        if rest.len() > 4 {
+            return Err(ApiError::bad("chemin trop profond"));
+        }
+    }
+    let mut dir = check_path(&st, &base.to_string_lossy(), true)?;
+    authorize(&st, &u, &dir, true)?;
+    for n in rest {
+        dir = dir.join(n);
+        if !dir.exists() {
+            tokio::fs::create_dir(&dir).await?;
+        }
+    }
+    let saved = stream_upload(&dir, mp).await?;
+    Ok(Json(json!({ "saved": saved })))
+}
+
+async fn device_roots(d: crate::notify::DeviceUser, State(st): State<AppState>) -> ApiResult<Json<Vec<Value>>> {
+    get_roots(d.user, State(st)).await
+}
+
 #[derive(Deserialize)]
 struct PathBody {
     path: String,
@@ -451,6 +487,8 @@ pub fn routes() -> Router<AppState> {
         .route("/files/list", get(list))
         .route("/files/download", get(download))
         .route("/files/thumb", get(thumb))
+        .route("/device/upload", post(device_upload).layer(axum::extract::DefaultBodyLimit::disable()))
+        .route("/device/roots", get(device_roots))
         .route("/files/upload", post(upload).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/files/mkdir", post(mkdir))
         .route("/files/rename", post(rename))

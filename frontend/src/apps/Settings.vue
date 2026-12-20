@@ -130,10 +130,20 @@
         <div class="notice info small"><Info :size="16" /><div>{{ t('Pour publier une mise à jour : poussez votre code sur GitHub puis un tag (git tag v1.0.1 && git push --tags). GitHub Actions construit la release automatiquement. Vos données, apps et VM ne sont jamais touchées et l’OS n’est jamais réinstallé.') }}</div></div>
       </template>
 
+      <NotifyPanel v-if="sec === 'notify'" />
+
       <!-- APPLICATION MOBILE -->
       <template v-if="sec === 'mobile'">
         <h2>{{ t('Application Android') }}</h2>
-        <div v-if="inApp" class="card row between"><span>{{ t('Vous utilisez l’application nasbyoni {v}.', { v: appVersion }) }}</span><button class="btn sm" @click="changeNas">{{ t('Changer de NAS') }}</button></div>
+        <div v-if="inApp" class="card col">
+          <div class="row between wrap"><span>{{ t('Vous utilisez l’application nasbyoni {v}.', { v: appVersion }) }}</span><button class="btn sm" @click="changeNas">{{ t('Changer de NAS') }}</button></div>
+          <div class="row wrap">
+            <span class="badge" :class="paired ? 'ok' : ''">{{ paired ? t('téléphone associé') : t('téléphone non associé') }}</span>
+            <button class="btn sm primary" @click="pairPhone"><Link2 :size="14" />{{ paired ? t('Associer à nouveau') : t('Associer ce téléphone') }}</button>
+            <button class="btn sm" :disabled="!paired" @click="openBackup"><ImageUp :size="14" />{{ t('Sauvegarde des photos et fichiers') }}</button>
+          </div>
+          <div class="tiny muted">{{ t('Une fois associé, le téléphone reçoit les alertes du NAS (administrateurs), peut sauvegarder ses photos automatiquement et envoyer des fichiers avec « Partager › Envoyer sur le NAS ».') }}</div>
+        </div>
         <div class="mobile-grid">
           <div class="card col qrc">
             <b>1 · {{ t('Installer l’application') }}</b>
@@ -166,7 +176,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import QRCode from 'qrcode'
-import { Smartphone } from 'lucide-vue-next'
+import { Smartphone, BellRing, Link2, ImageUp } from 'lucide-vue-next'
+import NotifyPanel from './settings/NotifyPanel.vue'
 import { Settings2, Palette, UserCog, Download, ScrollText, ShieldCheck, RefreshCw, Info, Undo2, Zap, Layers, Github, AlertTriangle, CheckCircle2 } from 'lucide-vue-next'
 import { api, bytes, date } from '../api'
 import { store, toast, toastError, pollJobsSoon, waitJob } from '../store'
@@ -178,6 +189,7 @@ const sections = [
   { id: 'look', label: 'Apparence', icon: Palette },
   { id: 'account', label: 'Mon compte', icon: UserCog },
   { id: 'update', label: 'Mises à jour', icon: Download, admin: true },
+  { id: 'notify', label: 'Notifications', icon: BellRing, admin: true },
   { id: 'logs', label: 'Journaux', icon: ScrollText, admin: true },
   { id: 'mobile', label: 'Application mobile', icon: Smartphone },
 ]
@@ -240,6 +252,16 @@ async function loadLogs() { try { logs.value = (await api.get(`/system/logs?line
 const inApp = !!window.NasbyoniApp
 const appVersion = inApp ? window.NasbyoniApp.version() : ''
 const changeNas = () => window.NasbyoniApp && window.NasbyoniApp.changeServer()
+const paired = ref(inApp && window.NasbyoniApp.isPaired ? window.NasbyoniApp.isPaired() : false)
+async function pairPhone() {
+  try {
+    const r = await api.post('/notify/devices', { name: window.NasbyoniApp.deviceName ? window.NasbyoniApp.deviceName() : 'Téléphone' })
+    window.NasbyoniApp.registerPush(r.token, String(r.since))
+    setTimeout(() => (paired.value = window.NasbyoniApp.isPaired()), 1500)
+    toast(t('Téléphone associé'), 'success')
+  } catch (e) { toastError(e) }
+}
+const openBackup = () => window.NasbyoniApp.openPhoneBackup && window.NasbyoniApp.openPhoneBackup()
 const nasUrl = `${location.protocol}//${location.host}`
 const apkUrl = computed(() => (uc.repo ? `https://github.com/${uc.repo}/releases/latest/download/nasbyoni.apk` : ''))
 const apkQr = ref('')

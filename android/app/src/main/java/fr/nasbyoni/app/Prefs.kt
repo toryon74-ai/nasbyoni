@@ -16,6 +16,17 @@ object Prefs {
         }.apply()
     }
 
+    private fun sp(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    fun str(ctx: Context, k: String): String? = sp(ctx).getString(k, null)
+    fun setStr(ctx: Context, k: String, v: String?) = sp(ctx).edit().apply { if (v == null) remove(k) else putString(k, v) }.apply()
+    fun bool(ctx: Context, k: String, def: Boolean = false) = sp(ctx).getBoolean(k, def)
+    fun setBool(ctx: Context, k: String, v: Boolean) = sp(ctx).edit().putBoolean(k, v).apply()
+    fun long(ctx: Context, k: String, def: Long = 0) = sp(ctx).getLong(k, def)
+    fun setLong(ctx: Context, k: String, v: Long) = sp(ctx).edit().putLong(k, v).apply()
+
+    /** jeton d'appareil (notifications + envoi de fichiers) */
+    fun deviceToken(ctx: Context) = str(ctx, "device_token")
+
     /** « 192.168.1.20 » → « http://192.168.1.20 » ; garde le port et https si précisés. */
     fun normalize(input: String): String? {
         var s = input.trim().trimEnd('/')

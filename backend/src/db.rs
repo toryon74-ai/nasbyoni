@@ -23,6 +23,33 @@ pub fn open(path: &std::path::Path) -> anyhow::Result<Connection> {
             pending_2fa INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS devices (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at INTEGER NOT NULL,
+            last_seen INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at INTEGER NOT NULL,
+            level TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS shares_public (
+            id TEXT PRIMARY KEY,
+            path TEXT NOT NULL,
+            owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            password_hash TEXT,
+            expires_at INTEGER,
+            max_downloads INTEGER,
+            downloads INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1
+        );
         CREATE TABLE IF NOT EXISTS pools (
             name TEXT PRIMARY KEY,
             kind TEXT NOT NULL,          -- raid | merge | single

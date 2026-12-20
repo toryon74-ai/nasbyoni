@@ -22,6 +22,7 @@ mod iso;
 mod jobs;
 mod nasbackup;
 mod network;
+mod notify;
 mod power;
 mod quota;
 mod remote;
@@ -113,6 +114,7 @@ async fn main() -> anyhow::Result<()> {
     vm::spawn_supervisor(state.clone());
     nasbackup::spawn_scheduler(state.clone());
     images::reset(&state);
+    notify::spawn(state.clone());
 
     // Passerelle des applications (origine séparée, port 8090)
     {
@@ -136,6 +138,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(images::routes())
         .merge(docker_edit::routes())
         .merge(speedtest::routes())
+        .merge(notify::routes())
         .merge(update::routes())
         .merge(storage::routes())
         .merge(cloud::routes())

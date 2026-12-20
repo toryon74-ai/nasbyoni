@@ -307,7 +307,7 @@ fn disk_cache() -> &'static Mutex<HashMap<String, (Instant, Value)>> {
     C.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-async fn disk_health(name: &str) -> Value {
+pub async fn disk_health(name: &str) -> Value {
     if let Some((t, v)) = disk_cache().lock().unwrap().get(name) {
         if t.elapsed() < Duration::from_secs(120) {
             return v.clone();

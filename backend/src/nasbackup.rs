@@ -214,6 +214,7 @@ fn start_job(st: &AppState) -> String {
             c.last_run = Some(chrono::Utc::now().timestamp());
             c.last_status = Some(format!("erreur : {e:#}"));
             let _ = save(&st2, &c);
+            crate::notify::send(&st2, crate::notify::Level::Warning, "backup", "Sauvegarde du NAS en échec", &format!("{e:#}"), None, 0);
         }
         r
     })

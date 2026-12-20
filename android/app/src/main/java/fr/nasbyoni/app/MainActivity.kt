@@ -114,6 +114,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        Jobs.schedule(this)
         WindowCompat.setDecorFitsSystemWindows(window, true)
         if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(base)
     }
@@ -136,7 +137,15 @@ class MainActivity : AppCompatActivity() {
             </body></html>""".trimIndent(), "text/html", "utf-8", null)
     }
 
+    private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    fun askNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     fun changeServer() {
+        // changer de NAS : l'ancien jeton d'appareil ne vaut que pour l'ancien NAS
+        Prefs.setStr(this, "device_token", null)
+        Jobs.schedule(this)
         startActivity(Intent(this, SetupActivity::class.java).putExtra("change", true))
         finish()
     }
@@ -154,6 +163,23 @@ class MainActivity : AppCompatActivity() {
 /** Fonctions accessibles depuis l'interface web (window.NasbyoniApp). Aucune donnée sensible exposée. */
 class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun changeServer() = a.runOnUiThread { a.confirmChangeServer() }
+    /** Associe le téléphone : jeton d'appareil pour les notifications et l'envoi de fichiers. */
+    @JavascriptInterface fun registerPush(token: String, since: String) {
+        if (token.length != 64 || !token.all { it.isLetterOrDigit() }) return
+        val old = Prefs.deviceToken(a)
+        Prefs.setStr(a, "device_token", token)
+        // le jeton doit être reconnu par le NAS (une page d'une autre app ne peut pas en inventer un)
+        kotlin.concurrent.thread {
+            val ok = runCatching { Net.getJson(a, "/api/device/poll?since=" + (since.toLongOrNull() ?: 0)) }.isSuccess
+            if (!ok) { Prefs.setStr(a, "device_token", old); return@thread }
+            Prefs.setLong(a, "notify_since", since.toLongOrNull() ?: 0)
+            Jobs.schedule(a)
+            a.runOnUiThread { a.askNotificationPermission() }
+        }
+    }
+    @JavascriptInterface fun isPaired(): Boolean = Prefs.deviceToken(a) != null
+    @JavascriptInterface fun deviceName(): String = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
+    @JavascriptInterface fun openPhoneBackup() = a.runOnUiThread { a.startActivity(android.content.Intent(a, BackupActivity::class.java)) }
     @JavascriptInterface fun version(): String = BuildConfigCompat.version(a)
     @JavascriptInterface fun isApp(): Boolean = true
 }
