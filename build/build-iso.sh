@@ -50,7 +50,8 @@ say "compilation de l'interface web (Vue 3)"
 # ------------------------------------------------------------------ 3. configuration live-build
 say "préparation de live-build dans $WORK"
 if [ -d "$WORK" ] && command -v lb >/dev/null; then (cd "$WORK" && lb clean --purge >/dev/null 2>&1 || true); fi
-rm -rf "$WORK"; mkdir -p "$WORK"; cd "$WORK"
+# vide le dossier sans le supprimer (il peut être un point de montage, ex. volume Docker)
+mkdir -p "$WORK"; find "$WORK" -mindepth 1 -maxdepth 1 -exec rm -rf {} +; cd "$WORK"
 
 if [ "${NASBYONI_APP_ONLY:-0}" != 1 ]; then
 lb config \
