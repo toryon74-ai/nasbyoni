@@ -62,7 +62,8 @@ fn token_from_parts(parts: &Parts) -> Option<String> {
     // WebSocket (terminal, console VM) et téléchargements directs. Jamais pour le reste de l'API.
     let path = parts.uri.path();
     let query_allowed = parts.method == axum::http::Method::GET
-        && (path.ends_with("/files/download") || path.ends_with("/files/thumb") || path.ends_with("/terminal") || path.ends_with("/vnc"));
+        && (path.ends_with("/files/download") || path.ends_with("/files/thumb") || path.ends_with("/terminal") || path.ends_with("/vnc")
+            || (path.contains("/docker/containers/") && path.ends_with("/exec")));
     if !query_allowed {
         return None;
     }

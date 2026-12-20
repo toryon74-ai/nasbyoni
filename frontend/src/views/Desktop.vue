@@ -69,6 +69,7 @@
                 <img v-if="a.icon" :src="a.icon" alt="" @error="(e) => (e.target.style.display = 'none')" />
                 <span class="status" :class="a.status"></span>
               </div>
+              <span v-if="isAdmin" class="more" role="button" :title="t('Options')" @click.stop="showCtx($event, a)"><MoreHorizontal :size="16" /></span>
               <span class="tname">{{ a.title }}</span>
             </button>
             <button v-if="!query && isAdmin" class="tile add" @click="open(appById('store'))">
@@ -110,7 +111,9 @@
         <button v-else class="item" @click="appAction(ctx.app, 'stop')"><Square :size="15" />{{ t('Arrêter') }}</button>
         <button class="item" @click="appAction(ctx.app, 'restart')"><RotateCcw :size="15" />{{ t('Redémarrer') }}</button>
         <button class="item" @click="appAction(ctx.app, 'update')"><Download :size="15" />{{ t('Mettre à jour') }}</button>
-        <button class="item" @click="open(appById('docker'), { app: ctx.app.id })"><SlidersHorizontal :size="15" />{{ t('Réglages') }}</button>
+        <div class="sep"></div>
+        <button class="item" @click="open(innerApps.appSettings, { key: 'app:' + ctx.app.id, app: ctx.app.id, title: t('Réglages — {n}', { n: ctx.app.title }) })"><SlidersHorizontal :size="15" />{{ t('Réglages (variables, dossiers, ports…)') }}</button>
+        <button class="item" @click="open(appById('docker'), { app: ctx.app.id })"><Container :size="15" />{{ t('Gérer dans Docker') }}</button>
         <button class="item danger-text" @click="uninstall(ctx.app)"><Trash2 :size="15" />{{ t('Désinstaller') }}</button>
       </template>
     </div>
@@ -122,10 +125,11 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   Search, Bell, Settings, Languages, SunMoon, RotateCcw, Power, LogOut, Package, Plus,
   ExternalLink, Play, Square, Download, SlidersHorizontal, Trash2, AppWindow, ArrowUpCircle,
+  MoreHorizontal, Container,
 } from 'lucide-vue-next'
 import { store, openApp, focus, logout, toast, toastError, startJobsPolling, openContainerApp } from '../store'
 import { api, appUrl } from '../api'
-import { systemApps, appById } from '../apps'
+import { systemApps, appById, innerApps } from '../apps'
 import { t, lang, setLang } from '../i18n'
 import Window from '../components/Window.vue'
 import Widgets from '../components/Widgets.vue'
@@ -237,6 +241,11 @@ onUnmounted(() => {
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
 .tile { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 12px 6px; border-radius: 16px; background: none; border: 1px solid transparent; color: var(--text); cursor: pointer; font: inherit; transition: background .15s, transform .15s; }
 .tile:hover { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.08); transform: translateY(-2px); }
+.tile { position: relative; }
+.tile .more { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: rgba(0,0,0,.45); color: #fff; opacity: 0; transition: opacity .15s; }
+.tile:hover .more { opacity: 1; }
+.tile .more:hover { background: var(--accent); }
+@media (hover: none) { .tile .more { opacity: .85; } }
 .tile .app-icon { width: 60px; height: 60px; border-radius: 18px; position: relative; }
 .tname { font-size: 12.5px; font-weight: 550; text-align: center; line-height: 1.25; text-shadow: 0 1px 8px rgba(0,0,0,.45); max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 :root.light .tname { text-shadow: none; }

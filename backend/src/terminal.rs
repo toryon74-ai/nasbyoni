@@ -15,16 +15,21 @@ use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use std::io::{Read, Write};
 
 pub async fn ws_handler(_a: AdminUser, State(_st): State<AppState>, ws: WebSocketUpgrade) -> Response {
-    ws.on_upgrade(handle)
+    ws.on_upgrade(|s| handle(s, "/bin/bash".into(), vec!["-l".into()]))
 }
 
-async fn handle(socket: WebSocket) {
+/// Terminal sur n'importe quelle commande (shell de l'hôte, `docker exec` dans un conteneur…).
+pub async fn handle(socket: WebSocket, program: String, args: Vec<String>) {
     let pty = native_pty_system();
     let Ok(pair) = pty.openpty(PtySize { rows: 30, cols: 100, pixel_width: 0, pixel_height: 0 }) else { return };
-    let mut cmd = CommandBuilder::new("/bin/bash");
-    cmd.arg("-l");
+    let mut cmd = CommandBuilder::new(&program);
+    for a in &args {
+        cmd.arg(a);
+    }
     cmd.env("TERM", "xterm-256color");
-    cmd.cwd("/DATA");
+    if std::path::Path::new("/DATA").is_dir() {
+        cmd.cwd("/DATA");
+    }
     let Ok(mut child) = pair.slave.spawn_command(cmd) else { return };
     drop(pair.slave);
     let Ok(mut reader) = pair.master.try_clone_reader() else { return };

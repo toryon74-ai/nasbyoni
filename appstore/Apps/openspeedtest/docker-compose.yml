@@ -1,0 +1,25 @@
+name: openspeedtest
+services:
+  openspeedtest:
+    image: openspeedtest/latest
+    container_name: openspeedtest
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: openspeedtest
+  category: Outils
+  author: nasbyoni
+  developer: OpenSpeedTest
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/openspeedtest.png
+  title:
+    fr_fr: OpenSpeedTest
+    en_us: OpenSpeedTest
+  tagline:
+    fr_fr: "Testez le débit entre vos appareils et le NAS"
+  description:
+    fr_fr: "Le test de vitesse réseau local OpenSpeedTest, en application. (Un test intégré est aussi disponible dans Moniteur › Réseau.)"
+  port_map: "3000"
+  scheme: http
+  index: /

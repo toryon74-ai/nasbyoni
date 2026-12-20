@@ -20,12 +20,13 @@ check("bob ne peut pas parcourir /DATA entier (403)", code(*B,'http://127.0.0.1:
 check("bob ne peut pas remonter avec ../ (403)", code(*B,'http://127.0.0.1:8080/api/files/list?path=/tmp/nbdata/Partage/../Prive')=='403')
 check("personne n'accède à /DATA/.nasbyoni (base, mots de passe)", code('-H',f'Authorization: Bearer {ta}','http://127.0.0.1:8080/api/files/list?path=/tmp/nbdata/.nasbyoni')=='403')
 for path in ['/docker/containers','/docker/containers/x','/vms','/cloud','/backups','/network','/storage/disks','/isos','/system/services','/firewall','/users',
-             '/power','/quotas','/storage/ramcache','/remotes','/nasbackup','/nasbackup/snapshots','/vms/templates']:
+             '/power','/quotas','/storage/ramcache','/remotes','/nasbackup','/nasbackup/snapshots','/vms/templates',
+             '/docker/info','/apps/demo/settings','/speedtest/internet','/docker/containers/x/spec','/docker/containers/x/top','/images']:
     check(f"bob (non admin) → {path} : 403", code(*B,'http://127.0.0.1:8080/api'+path)=='403')
 for path,body in [('/network/connections','{"kind":"bond","ifname":"bond0"}'),('/remotes','{"name":"x","kind":"smb","host":"1.2.3.4","share":"a"}'),
                   ('/remotes/discover','{}'),('/vms/templates/deploy','{"template":"debian13","name":"x"}'),('/nasbackup/run','{}'),
                   ('/nasbackup/restore','{"kind":"config","item":"nasbyoni-config-x"}'),('/storage/disks/vda/bench','{}'),('/storage/pools/x/cache','{"devices":[],"mode":"writethrough"}'),
-                  ('/quotas/enable','{"volume":"x"}'),('/power/disks/vda/sleep','{}')]:
+                  ('/quotas/enable','{"volume":"x"}'),('/docker/containers/new','{}'),('/speedtest/internet','{}'),('/docker/prune/what','{"what":"images"}'),('/images/mount','{}'),('/power/disks/vda/sleep','{}')]:
     check(f"bob (non admin) → POST {path} : 403", code(*B,'-XPOST','-H','content-type: application/json','-d',body,'http://127.0.0.1:8080/api'+path)=='403')
 check("bob ne voit pas la miniature d'un fichier privé (403)", code(f'http://127.0.0.1:8080/api/files/thumb?path=/tmp/nbdata/Prive/secret.txt&token={tb}')=='403')
 check("aperçu : un SVG piégé est servi en texte brut (pas de script)", 'text/plain' in c('-sD-','-o','/dev/null',f'http://127.0.0.1:8080/api/files/download?path=/tmp/nbdata/Partage/x.svg&inline=true&token={ta}').lower())

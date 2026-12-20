@@ -32,5 +32,7 @@ export const innerApps = {
   vmConsole: { id: 'vmconsole', name: 'Console', icon: markRaw(MonitorPlay), color: 'linear-gradient(135deg,#00c9a7,#00a3ff)', component: c(() => import('./apps/VmConsole.vue')), width: 1060, height: 720 },
   vmEditor: { id: 'vmeditor', name: 'VM', icon: markRaw(MonitorPlay), color: 'linear-gradient(135deg,#00c9a7,#00a3ff)', component: c(() => import('./apps/VmEditor.vue')), width: 1000, height: 760 },
   appView: { id: 'appview', name: 'Application', icon: markRaw(AppWindow), color: 'linear-gradient(135deg,#7c5cff,#00c2ff)', component: c(() => import('./apps/AppView.vue')), width: 1200, height: 780 },
+  appSettings: { id: 'appsettings', name: 'Réglages', icon: markRaw(Container), color: 'linear-gradient(135deg,#2496ed,#1d63ed)', component: c(() => import('./apps/AppSettings.vue')), width: 860, height: 760 },
+  containerConsole: { id: 'cconsole', name: 'Console', icon: markRaw(SquareTerminal), color: 'linear-gradient(135deg,#2496ed,#1d63ed)', component: c(() => import('./apps/ContainerConsole.vue')), width: 900, height: 560 },
   editor: { id: 'editor', name: 'Éditeur', icon: markRaw(FolderOpen), color: 'linear-gradient(135deg,#ffb347,#ff8a3d)', component: c(() => import('./apps/TextEditor.vue')), width: 880, height: 620 },
 }

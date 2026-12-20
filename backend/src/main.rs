@@ -10,6 +10,8 @@ mod cmd;
 mod config;
 mod db;
 mod docker;
+mod docker_edit;
+mod speedtest;
 mod error;
 mod files;
 mod firewall;
@@ -132,6 +134,8 @@ async fn main() -> anyhow::Result<()> {
         .merge(vm_templates::routes())
         .merge(nasbackup::routes())
         .merge(images::routes())
+        .merge(docker_edit::routes())
+        .merge(speedtest::routes())
         .merge(update::routes())
         .merge(storage::routes())
         .merge(cloud::routes())

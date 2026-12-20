@@ -139,6 +139,7 @@
       <!-- ================= RÉSEAU ================= -->
       <template v-if="tab === 'net'">
         <h2>{{ t('Réseau') }}</h2>
+        <SpeedTest />
         <div class="table-wrap"><table class="table small">
           <thead><tr><th>{{ t('Interface') }}</th><th>{{ t('Réception') }}</th><th>{{ t('Envoi') }}</th></tr></thead>
           <tbody><tr v-for="i in (s.ifaces || []).filter((x) => showVirt || !/^(docker|br-|virbr|vnet|tap|ifb)/.test(x.name))" :key="i.name">
@@ -188,6 +189,7 @@ import {
 import { api, bytes, rate, pct, duration, date } from '../api'
 import { t } from '../i18n'
 import Spark from '../components/Spark.vue'
+import SpeedTest from '../components/SpeedTest.vue'
 
 const tabs = [
   { id: 'overview', label: 'Vue d’ensemble', icon: LayoutDashboard },
