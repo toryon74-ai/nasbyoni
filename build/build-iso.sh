@@ -79,7 +79,25 @@ lb config \
   --bootappend-live "boot=live components quiet nasbyoni.installer=1 locales=fr_FR.UTF-8 keyboard-layouts=fr" \
   --chroot-squashfs-compression-type zstd
 
-cp "$ROOT/build/live/package-lists/"*.list.chroot config/package-lists/
+# vérifie chaque paquet dans Debian 13 : un nom absent ferait échouer toute la construction
+mkdir -p config/package-lists
+for L in "$ROOT/build/live/package-lists/"*.list.chroot; do
+  DEST="config/package-lists/$(basename "$L")"
+  if command -v apt-cache >/dev/null && grep -q trixie /etc/os-release 2>/dev/null; then
+    if [ ! -f /etc/apt/sources.list.d/nasbyoni-check.list ]; then
+      echo "deb $MIRROR trixie main contrib non-free non-free-firmware" > /etc/apt/sources.list.d/nasbyoni-check.list
+      echo "deb $MIRROR trixie-updates main contrib non-free non-free-firmware" >> /etc/apt/sources.list.d/nasbyoni-check.list
+      apt-get update -qq >/dev/null 2>&1 || true
+    fi
+    : > "$DEST"
+    while read -r P; do
+      P="${P%%#*}"; P="$(echo "$P" | xargs)"; [ -n "$P" ] || continue
+      if apt-cache show "$P" >/dev/null 2>&1; then echo "$P" >> "$DEST"; else echo "  ⚠ paquet absent de Debian 13, ignoré : $P"; fi
+    done < "$L"
+  else
+    cp "$L" "$DEST"
+  fi
+done
 mkdir -p config/hooks/live
 cp "$ROOT/build/live/hooks/"*.hook.chroot config/hooks/live/
 chmod +x config/hooks/live/*

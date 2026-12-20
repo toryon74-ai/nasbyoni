@@ -68,6 +68,7 @@ network-manager
 avahi-daemon
 libnss-mdns
 wsdd
+wsdd2
 openssh-server
 samba
 samba-vfs-modules

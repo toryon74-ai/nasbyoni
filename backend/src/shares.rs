@@ -181,7 +181,7 @@ pub async fn apply(st: &AppState) -> anyhow::Result<()> {
     std::fs::write("/etc/samba/smb.conf", smb_conf(st, &shares))?;
     let any_smb = shares.iter().any(|s| s.smb);
     if any_smb {
-        let _ = cmd::run("systemctl", &["enable", "--now", "smbd", "nmbd", "wsdd"]).await;
+        let _ = cmd::run("systemctl", &["enable", "--now", "smbd", "nmbd", "wsdd", "wsdd2"]).await;
         let _ = cmd::run("smbcontrol", &["all", "reload-config"]).await;
     }
     // Annonce Time Machine / SMB via Avahi

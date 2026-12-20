@@ -43,7 +43,7 @@ systemctl enable nasbyoni-firewall.service nasbyoni-persist.service nasbyoni-fir
   nasbyoni-console.service nasbyoni-installer.service nasbyoni-boot-ok.service \
   NetworkManager.service avahi-daemon.service docker.service libvirtd.service ssh.service
 # activés à la demande par l'interface (partages)
-for s in smbd nmbd nfs-server vsftpd wsdd nasbyoni-webdav; do systemctl disable "$s" 2>/dev/null || true; done
+for s in smbd nmbd nfs-server vsftpd wsdd wsdd2 nasbyoni-webdav; do systemctl disable "$s" 2>/dev/null || true; done
 systemctl mask systemd-networkd-wait-online.service 2>/dev/null || true
 # l'écran tty1 est géré par nasbyoni-console / nasbyoni-installer
 systemctl disable getty@tty1.service 2>/dev/null || true
