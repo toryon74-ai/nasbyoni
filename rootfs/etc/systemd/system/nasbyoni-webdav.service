@@ -1,0 +1,10 @@
+[Unit]
+Description=nasbyoni — partage WebDAV (port 5005)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/rclone serve webdav /srv/nasbyoni-webdav -L --addr :5005 --htpasswd /DATA/.nasbyoni/webdav.htpasswd --realm nasbyoni
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

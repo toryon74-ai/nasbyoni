@@ -1,0 +1,16 @@
+[Unit]
+Description=nasbyoni — pare-feu (ports des apps fermés, accès via la passerelle protégée)
+DefaultDependencies=no
+ConditionKernelCommandLine=!nasbyoni.installer=1
+Before=network-pre.target docker.service libvirtd.service
+Wants=network-pre.target
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nasbyoni/firewall.nft
+ExecStop=-/usr/sbin/nft delete table inet nasbyoni
+
+[Install]
+WantedBy=sysinit.target

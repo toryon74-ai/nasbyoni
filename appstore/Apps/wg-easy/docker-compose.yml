@@ -1,0 +1,37 @@
+name: wg-easy
+services:
+  wg-easy:
+    image: ghcr.io/wg-easy/wg-easy:15
+    container_name: wg-easy
+    environment:
+      INSECURE: "true"
+    volumes:
+      - /DATA/AppData/$AppID:/etc/wireguard
+      - /lib/modules:/lib/modules:ro
+    ports:
+      - "51820:51820/udp"
+      - "51821:51821/tcp"
+    cap_add: [NET_ADMIN, SYS_MODULE]
+    sysctls:
+      net.ipv4.ip_forward: 1
+      net.ipv4.conf.all.src_valid_mark: 1
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: wg-easy
+  category: Réseau
+  author: nasbyoni
+  developer: WireGuard (wg-easy)
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/wireguard.png
+  title:
+    fr_fr: WireGuard (wg-easy)
+    en_us: WireGuard (wg-easy)
+  tagline:
+    fr_fr: "Serveur VPN WireGuard avec interface web"
+  description:
+    fr_fr: "Créez des accès VPN pour vos téléphones et PC en un clic (QR code). Redirigez le port UDP 51820 de votre box vers le NAS."
+  port_map: "51821"
+  scheme: http
+  index: /
+x-nasbyoni:
+  direct_ports: ["51820/udp"]

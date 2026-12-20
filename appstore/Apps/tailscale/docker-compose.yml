@@ -1,0 +1,37 @@
+name: tailscale
+services:
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: tailscale
+    hostname: nasbyoni
+    network_mode: host
+    cap_add: [NET_ADMIN, NET_RAW, SYS_MODULE]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    environment:
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_AUTHKEY: ""
+      TS_EXTRA_ARGS: "--advertise-exit-node --accept-dns=false"
+    volumes:
+      - /DATA/AppData/$AppID:/var/lib/tailscale
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: tailscale
+  category: Réseau
+  author: nasbyoni
+  developer: Tailscale
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/tailscale.png
+  title:
+    fr_fr: Tailscale
+    en_us: Tailscale
+  tagline:
+    fr_fr: "Accédez à votre NAS de n'importe où, sans ouvrir de port"
+  description:
+    fr_fr: "VPN maillé basé sur WireGuard. Après l'installation, ouvrez Docker → Conteneurs → tailscale → Journaux et cliquez sur le lien de connexion, ou ajoutez votre clé TS_AUTHKEY dans les paramètres avancés avant d'installer. Le NAS est annoncé comme « exit node »."
+  port_map: ""
+  scheme: http
+  index: /
+x-nasbyoni:
+  direct_ports: ["41641/udp"]

@@ -1,0 +1,69 @@
+#!/bin/bash
+# Configuration du système nasbyoni à l'intérieur de l'image
+set -e
+. /etc/nasbyoni-release
+
+# langue et clavier français par défaut
+sed -i 's/^# *fr_FR.UTF-8/fr_FR.UTF-8/; s/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
+locale-gen
+echo 'LANG=fr_FR.UTF-8' > /etc/default/locale
+cat > /etc/default/keyboard <<KB
+XKBMODEL="pc105"
+XKBLAYOUT="fr"
+XKBVARIANT="latin9"
+XKBOPTIONS=""
+BACKSPACE="guess"
+KB
+ln -sf /usr/share/zoneinfo/Europe/Paris /etc/localtime
+echo Europe/Paris > /etc/timezone
+
+# libvirt avec ses pilotes (qemu, réseau, stockage…) : recommandations incluses
+apt-get update || true
+DEBIAN_FRONTEND=noninteractive apt-get install -y --install-recommends libvirt-daemon-system libvirt-daemon
+
+# groupes du NAS
+getent group nasbyoni >/dev/null || groupadd -g 1000 nasbyoni
+getent group nasbyoni-sftp >/dev/null || groupadd nasbyoni-sftp
+grep -qx /usr/sbin/nologin /etc/shells || echo /usr/sbin/nologin >> /etc/shells
+
+# root verrouillé (administration via l'interface web / la console du NAS)
+passwd -l root
+
+# rclone récent (iCloud Drive, Proton Drive…)
+ARCH=$(dpkg --print-architecture)
+if curl -fsSL -o /tmp/rclone.deb "https://downloads.rclone.org/rclone-current-linux-${ARCH}.deb"; then
+  dpkg -i /tmp/rclone.deb && rm -f /tmp/rclone.deb
+else
+  apt-get install -y rclone
+fi
+grep -q '^user_allow_other' /etc/fuse.conf || echo user_allow_other >> /etc/fuse.conf
+
+# services
+systemctl enable nasbyoni-firewall.service nasbyoni-persist.service nasbyoni-firstboot.service nasbyoni-api.service \
+  nasbyoni-console.service nasbyoni-installer.service nasbyoni-boot-ok.service \
+  NetworkManager.service avahi-daemon.service docker.service libvirtd.service ssh.service
+# activés à la demande par l'interface (partages)
+for s in smbd nmbd nfs-server vsftpd wsdd nasbyoni-webdav; do systemctl disable "$s" 2>/dev/null || true; done
+systemctl mask systemd-networkd-wait-online.service 2>/dev/null || true
+# l'écran tty1 est géré par nasbyoni-console / nasbyoni-installer
+systemctl disable getty@tty1.service 2>/dev/null || true
+
+# libvirt : VM gérées par root:kvm, images dans /DATA
+sed -i 's/^#\?dynamic_ownership.*/dynamic_ownership = 1/' /etc/libvirt/qemu.conf || true
+echo 'uri_default = "qemu:///system"' > /etc/libvirt/libvirt.conf
+
+# GRUB : n'écrase jamais notre configuration A/B
+echo 'GRUB_DISABLE_OS_PROBER=true' >> /etc/default/grub
+chmod -x /etc/grub.d/* 2>/dev/null || true
+
+# initramfs : modules RAID et VFIO
+cat >> /etc/initramfs-tools/modules <<MODS
+raid1
+raid456
+raid10
+vfio_pci
+MODS
+
+# nettoyage
+apt-get clean
+rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*

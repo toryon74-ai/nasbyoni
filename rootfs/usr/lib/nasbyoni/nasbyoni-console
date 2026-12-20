@@ -1,0 +1,63 @@
+#!/bin/bash
+# Écran affiché sur le moniteur branché au NAS : adresse de l'interface web + menu de secours.
+export TERM=linux
+setfont Lat15-Fixed16 2>/dev/null || true
+dmesg -n 1 2>/dev/null || true
+. /etc/nasbyoni-release 2>/dev/null
+P=$'\e[1;35m'; C=$'\e[1;36m'; W=$'\e[1;37m'; D=$'\e[0;37m'; G=$'\e[1;32m'; Y=$'\e[1;33m'; R=$'\e[0m'
+
+draw() {
+  clear
+  local host ips state
+  host=$(hostname)
+  ips=$(ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|veth|virbr|vnet|br-|tailscale|zt)/ {split($4,a,"/"); print a[1]}')
+  systemctl is-active --quiet nasbyoni-api && state="${G}en ligne${R}" || state="${Y}démarrage…${R}"
+  echo
+  echo "${P}      ███╗   ██╗ █████╗ ███████╗██████╗ ██╗   ██╗ ██████╗ ███╗   ██╗██╗${R}"
+  echo "${P}      ████╗  ██║██╔══██╗██╔════╝██╔══██╗╚██╗ ██╔╝██╔═══██╗████╗  ██║██║${R}"
+  echo "${C}      ██╔██╗ ██║███████║███████╗██████╔╝ ╚████╔╝ ██║   ██║██╔██╗ ██║██║${R}"
+  echo "${C}      ██║╚██╗██║██╔══██║╚════██║██╔══██╗  ╚██╔╝  ██║   ██║██║╚██╗██║██║${R}"
+  echo "${C}      ██║ ╚████║██║  ██║███████║██████╔╝   ██║   ╚██████╔╝██║ ╚████║██║${R}"
+  echo "${D}      ╚═╝  ╚═══╝╚═╝  ╚═╝╚══════╝╚═════╝    ╚═╝    ╚═════╝ ╚═╝  ╚═══╝╚═╝${R}"
+  echo
+  echo "      ${W}nasbyoni ${VERSION:-}${R}  ·  Debian 13  ·  interface web : $state"
+  echo
+  echo "      ${W}Ouvrez l'une de ces adresses dans le navigateur d'un PC du réseau :${R}"
+  echo
+  if [ -z "$ips" ]; then
+    echo "        ${Y}Aucune adresse IP : vérifiez le câble réseau.${R}"
+  else
+    for ip in $ips; do echo "        ${G}➜  http://$ip${R}"; done
+  fi
+  echo "        ${G}➜  http://$host.local${R}"
+  echo
+  echo "      ${D}────────────────────────────────────────────────────────────────${R}"
+  echo "      ${D}[1] Réinitialiser le réseau (DHCP)   [2] Réinitialiser le mot de passe admin${R}"
+  echo "      ${D}[3] Console de dépannage             [4] Redémarrer      [5] Éteindre${R}"
+  echo "      ${D}[6] Couper le pare-feu jusqu'au prochain redémarrage (dépannage)${R}"
+}
+
+while true; do
+  draw
+  read -r -s -n1 -t 15 k || continue
+  case "$k" in
+    1) clear; echo "Réinitialisation du réseau en DHCP…"
+       for c in $(nmcli -t -f UUID,TYPE con show | awk -F: '$2=="bridge"||$2=="802-3-ethernet"{print $1}'); do
+         nmcli con mod "$c" ipv4.method auto ipv4.addresses "" ipv4.gateway "" ipv4.dns "" 2>/dev/null
+         nmcli con up "$c" >/dev/null 2>&1 &
+       done
+       sleep 6 ;;
+    2) clear; read -r -p "Réinitialiser le mot de passe du premier administrateur ? (o/N) " a
+       if [ "$a" = "o" ] || [ "$a" = "O" ]; then
+         out=$(/usr/lib/nasbyoni/nasbyoni-api --reset-admin 2>/dev/null | tail -n1)
+         echo; echo "  Utilisateur et nouveau mot de passe : ${W}$out${R}"
+         echo "  (la double authentification a été désactivée)"; echo
+         read -r -p "  Appuyez sur Entrée une fois noté…" _
+       fi ;;
+    3) clear; echo "Console root de dépannage — tapez « exit » pour revenir."; /bin/bash -l ;;
+    6) clear; read -r -p "Couper le pare-feu ? Tous les ports des apps seront joignables sans connexion. (o/N) " a
+       if [ "$a" = "o" ] || [ "$a" = "O" ]; then nft delete table inet nasbyoni 2>/dev/null; echo "Pare-feu coupé. Il revient au prochain redémarrage ou modification dans l'interface."; sleep 4; fi ;;
+    4) clear; echo "Redémarrage…"; systemctl reboot; sleep 30 ;;
+    5) clear; echo "Extinction…"; systemctl poweroff; sleep 30 ;;
+  esac
+done

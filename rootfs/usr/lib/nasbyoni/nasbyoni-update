@@ -1,0 +1,111 @@
+#!/bin/bash
+# Mises à jour A/B de nasbyoni.
+#   nasbyoni-update apply <url> <sha256>   télécharge et installe sur la partition inactive
+#   nasbyoni-update mark-good             valide le système qui vient de démarrer
+#   nasbyoni-update rollback              revient à l'autre système au prochain démarrage
+#   nasbyoni-update apply-app <url> <sha256>  mise à jour rapide (API + interface), sans redémarrage
+#   nasbyoni-update app-rollback          restaure la version précédente de l'API / interface
+# Dépôt GitHub privé : jeton dans la variable NB_GH_TOKEN
+set -euo pipefail
+ENV=/boot/efi/grub/grubenv
+cur=$(sed -n 's/.*nasbyoni\.slot=\([AB]\).*/\1/p' /proc/cmdline); cur=${cur:-A}
+other=$([ "$cur" = A ] && echo B || echo A)
+prog() { echo "PROGRESS $1 $2"; }
+CURL_AUTH=()
+if [ -n "${NB_GH_TOKEN:-}" ]; then
+  CURL_AUTH=(-H "Authorization: Bearer $NB_GH_TOKEN" -H "Accept: application/octet-stream")
+fi
+# télécharge $1 vers $2 en affichant la progression entre $3 % et $4 %
+download() {
+  local url=$1 out=$2 from=$3 to=$4 total got
+  total=$(curl -sIL "${CURL_AUTH[@]}" "$url" | awk 'tolower($1)=="content-length:"{v=$2} END{print v+0}' | tr -d '\r')
+  curl -fsSL --retry 3 "${CURL_AUTH[@]}" -o "$out" "$url" &
+  local pid=$!
+  while kill -0 $pid 2>/dev/null; do
+    got=$(stat -c %s "$out" 2>/dev/null || echo 0)
+    [ "${total:-0}" -gt 0 ] && prog $(( from + got * (to - from) / total )) "téléchargement $(( got / 1048576 )) / $(( total / 1048576 )) Mo"
+    sleep 1
+  done
+  wait $pid
+}
+
+case "${1:-}" in
+  mark-good)
+    grub-editenv "$ENV" set saved_entry="$cur"
+    grub-editenv "$ENV" unset next_entry 2>/dev/null || true
+    ;;
+  rollback)
+    dev=$(blkid -L "NBYONI-$other") || { echo "système $other introuvable"; exit 1; }
+    mnt=$(mktemp -d); mount -o ro "$dev" "$mnt"
+    ok=0; [ -e "$mnt/vmlinuz" ] && ok=1; umount "$mnt"; rmdir "$mnt"
+    [ $ok = 1 ] || { echo "le système $other est vide"; exit 1; }
+    grub-editenv "$ENV" set saved_entry="$other"
+    ;;
+  apply)
+    url=$2; sum=$3
+    work=/DATA/.system/update; mkdir -p "$work"
+    img=$work/rootfs.squashfs
+    prog 1 "téléchargement"
+    download "$url" "$img" 1 40
+    prog 41 "vérification"
+    echo "$sum  $img" | sha256sum -c --status || { echo "somme de contrôle invalide"; exit 2; }
+    dev=$(blkid -L "NBYONI-$other") || { echo "partition $other introuvable"; exit 3; }
+    prog 45 "préparation du système $other"
+    mountpoint -q "/mnt/nb-$other" && umount -R "/mnt/nb-$other"
+    mkfs.ext4 -F -q -L "NBYONI-$other" "$dev"
+    T=/mnt/nb-$other; mkdir -p "$T"; mount "$dev" "$T"
+    unsquashfs -f -percentage -d "$T" "$img" 2>/dev/null | while read -r p; do
+      case "$p" in ''|*[!0-9]*) continue ;; esac; prog $(( 45 + p * 45 / 100 )) "installation $p %"
+    done
+    prog 91 "reprise de la configuration"
+    for f in passwd shadow group gshadow subuid subgid hostname hosts localtime timezone fstab machine-id \
+             mdadm/mdadm.conf samba/smb.conf exports.d avahi/services ssh/ssh_host_ecdsa_key ssh/ssh_host_ecdsa_key.pub \
+             ssh/ssh_host_ed25519_key ssh/ssh_host_ed25519_key.pub ssh/ssh_host_rsa_key ssh/ssh_host_rsa_key.pub nasbyoni; do
+      [ -e "/etc/$f" ] && { mkdir -p "$(dirname "$T/etc/$f")"; cp -a "/etc/$f" "$T/etc/$f"; }
+    done
+    for d in dev proc sys run; do mount --rbind /$d "$T/$d"; done
+    mount --bind /boot/efi "$T/boot/efi" 2>/dev/null || true
+    chroot "$T" /bin/bash -c "DEBIAN_FRONTEND=noninteractive dpkg --purge live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >/dev/null 2>&1; true"
+    chroot "$T" update-initramfs -u -k all >/dev/null 2>&1
+    (cd "$T" && ln -sf "$(ls boot/vmlinuz-* | sort -V | tail -n1)" vmlinuz && ln -sf "$(ls boot/initrd.img-* | sort -V | tail -n1)" initrd.img)
+    install -m 0644 "$T/usr/lib/nasbyoni/grub.cfg" /boot/efi/grub/grub.cfg
+    for d in boot/efi run sys proc dev; do umount -R "$T/$d" 2>/dev/null || umount -lR "$T/$d"; done
+    umount "$T"
+    # démarrage unique sur le nouveau système ; validé par nasbyoni-boot-ok après 60 s
+    grub-editenv "$ENV" set next_entry="$other"
+    rm -f "$img"
+    prog 100 "prêt"
+    ;;
+  apply-app)
+    url=$2; sum=$3
+    work=/DATA/.system/update; mkdir -p "$work"
+    pkg=$work/app.tar.gz
+    prog 1 "téléchargement"
+    download "$url" "$pkg" 1 70
+    prog 72 "vérification"
+    echo "$sum  $pkg" | sha256sum -c --status || { echo "somme de contrôle invalide"; exit 2; }
+    stage=$work/app-stage; rm -rf "$stage"; mkdir -p "$stage"
+    tar -xzf "$pkg" -C "$stage"
+    [ -x "$stage/usr/lib/nasbyoni/nasbyoni-api" ] || { echo "archive invalide (nasbyoni-api absent)"; exit 3; }
+    prog 80 "sauvegarde de la version actuelle"
+    tar -czf "$work/app-backup.tar.gz" -C / usr/lib/nasbyoni usr/share/nasbyoni etc/nasbyoni-release 2>/dev/null || true
+    prog 88 "installation"
+    # --remove-destination : remplace aussi le programme en cours d'exécution
+    cp -a --remove-destination "$stage/." /
+    rm -rf "$stage" "$pkg"
+    systemctl daemon-reload
+    prog 100 "redémarrage de l'interface"
+    systemd-run --quiet --on-active=3 --unit="nasbyoni-restart-$(date +%s)" /bin/systemctl restart nasbyoni-api.service nasbyoni-console.service
+    ;;
+  app-rollback)
+    b=/DATA/.system/update/app-backup.tar.gz
+    [ -f "$b" ] || { echo "aucune sauvegarde disponible"; exit 1; }
+    stage=/DATA/.system/update/app-stage; rm -rf "$stage"; mkdir -p "$stage"
+    tar -xzf "$b" -C "$stage"
+    cp -a --remove-destination "$stage/." /
+    rm -rf "$stage"
+    systemctl daemon-reload
+    systemd-run --quiet --on-active=3 --unit="nasbyoni-restart-$(date +%s)" /bin/systemctl restart nasbyoni-api.service nasbyoni-console.service
+    ;;
+  *) echo "usage : $0 apply|apply-app <url> <sha256> | mark-good | rollback | app-rollback"; exit 1 ;;
+esac

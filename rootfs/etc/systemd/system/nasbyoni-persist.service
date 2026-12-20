@@ -1,0 +1,15 @@
+[Unit]
+Description=nasbyoni — données système persistantes (communes aux systèmes A et B)
+DefaultDependencies=no
+ConditionKernelCommandLine=!nasbyoni.installer=1
+RequiresMountsFor=/DATA
+After=local-fs.target
+Before=NetworkManager.service docker.service libvirtd.service smbd.service ssh.service sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/nasbyoni/nasbyoni-persist
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,15 @@
+[Unit]
+Description=nasbyoni — premier démarrage (réseau en pont, clés SSH…)
+ConditionKernelCommandLine=!nasbyoni.installer=1
+ConditionPathExists=!/DATA/.system/firstboot-done
+After=nasbyoni-persist.service NetworkManager.service
+Wants=NetworkManager.service
+Before=nasbyoni-api.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/nasbyoni/nasbyoni-firstboot
+
+[Install]
+WantedBy=multi-user.target

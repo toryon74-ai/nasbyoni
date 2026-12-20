@@ -1,0 +1,18 @@
+[Unit]
+Description=nasbyoni — interface web et API
+After=network-online.target docker.service libvirtd.service nasbyoni-persist.service nasbyoni-firstboot.service
+Wants=network-online.target docker.service libvirtd.service
+ConditionKernelCommandLine=!nasbyoni.installer=1
+RequiresMountsFor=/DATA
+
+[Service]
+Type=simple
+Environment=NASBYONI_LISTEN=0.0.0.0:80
+Environment=RUST_LOG=nasbyoni_api=info
+ExecStart=/usr/lib/nasbyoni/nasbyoni-api
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

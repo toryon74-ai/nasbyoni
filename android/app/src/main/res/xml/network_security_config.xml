@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le NAS est le plus souvent joint en http:// sur le réseau local. Les certificats ajoutés
+     par l'utilisateur sont acceptés pour un NAS en https:// avec un certificat maison. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

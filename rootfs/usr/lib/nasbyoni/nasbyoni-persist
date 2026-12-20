@@ -1,0 +1,25 @@
+#!/bin/bash
+# Les systèmes A et B partagent ces dossiers, conservés sur /DATA/.system :
+# définitions des VM, comptes Samba, connexions réseau, Docker…
+set -u
+P=/DATA/.system/persist
+mkdir -p "$P"
+DIRS=(
+  /etc/libvirt
+  /var/lib/libvirt
+  /var/lib/samba
+  /etc/NetworkManager/system-connections
+  /var/lib/tailscale
+)
+for d in "${DIRS[@]}"; do
+  key=$(echo "$d" | sed 's#^/##; s#/#_#g')
+  mkdir -p "$d"
+  if [ ! -d "$P/$key" ]; then
+    mkdir -p "$P/$key"
+    cp -a "$d/." "$P/$key/" 2>/dev/null || true
+  fi
+  mountpoint -q "$d" || mount --bind "$P/$key" "$d"
+done
+chmod 700 "$P/etc_NetworkManager_system-connections" 2>/dev/null
+mkdir -p /DATA/.system/docker /DATA/.nasbyoni
+exit 0

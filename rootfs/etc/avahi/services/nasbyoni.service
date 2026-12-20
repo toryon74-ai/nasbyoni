@@ -1,0 +1,9 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">%h</name>
+  <service><type>_http._tcp</type><port>80</port></service>
+  <!-- annonce dédiée : l'application Android trouve le NAS toute seule -->
+  <service><type>_nasbyoni._tcp</type><port>80</port><txt-record>gateway=8090</txt-record><txt-record>path=/</txt-record></service>
+  <service><type>_smb._tcp</type><port>445</port></service>
+</service-group>

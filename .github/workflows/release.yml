@@ -1,0 +1,99 @@
+# Publie une mise à jour de nasbyoni sur GitHub Releases.
+#
+#  • Poussez un tag :  git tag v1.0.1 && git push origin v1.0.1
+#      → ISO + mise à jour complète (A/B) + mise à jour rapide
+#  • Ou « Actions › Publier une version › Run workflow » et cochez « rapide »
+#      → uniquement la mise à jour rapide (API + interface), en ~5 minutes
+#
+#  Les NAS configurés sur ce dépôt (Paramètres › Mises à jour) la voient automatiquement.
+name: Publier une version
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (ex. 1.0.1)"
+        required: true
+      rapide:
+        description: "Mise à jour rapide uniquement (sans ISO ni image système)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: v
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}"; else V="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=v$V" >> "$GITHUB_OUTPUT"
+          sed -i "0,/^version = \".*\"/s//version = \"$V\"/" backend/Cargo.toml
+
+      - name: Mise à jour rapide seulement
+        if: ${{ inputs.rapide }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y nodejs npm
+          NASBYONI_APP_ONLY=1 NASBYONI_VERSION=${{ steps.v.outputs.version }} \
+          NASBYONI_GITHUB_REPO=${{ github.repository }} bash build/build-iso.sh
+
+      - name: Libérer de la place
+        if: ${{ !inputs.rapide }}
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+
+      - name: ISO complète (Debian 13 + live-build dans Docker)
+        if: ${{ !inputs.rapide }}
+        run: |
+          docker build -t nasbyoni-builder -f build/Dockerfile build
+          docker run --rm --privileged \
+            -e NASBYONI_VERSION=${{ steps.v.outputs.version }} \
+            -e NASBYONI_GITHUB_REPO=${{ github.repository }} \
+            -e NASBYONI_WORK=/work \
+            -v "$PWD":/src -v /tmp/nbwork:/work nasbyoni-builder
+          sudo chown -R "$USER" dist
+
+      - name: Application Android (APK)
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Construire l'APK
+        env:
+          NASBYONI_VERSION: ${{ steps.v.outputs.version }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          fi
+          cd android && gradle --no-daemon assembleRelease
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/nasbyoni.apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist/nasbyoni-${{ steps.v.outputs.version }}.apk
+          (cd ../dist && sha256sum nasbyoni*.apk >> SHA256SUMS)
+
+      - name: Publier la release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          name: nasbyoni ${{ steps.v.outputs.version }}
+          generate_release_notes: true
+          files: |
+            dist/*.apk
+            dist/*.iso
+            dist/*-rootfs.squashfs
+            dist/*-app.tar.gz
+            dist/SHA256SUMS

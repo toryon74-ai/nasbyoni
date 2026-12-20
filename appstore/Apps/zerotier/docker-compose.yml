@@ -1,0 +1,32 @@
+name: zerotier
+services:
+  zerotier:
+    image: zerotier/zerotier:latest
+    container_name: zerotier
+    network_mode: host
+    cap_add: [NET_ADMIN, SYS_ADMIN]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    command: ["REMPLACER_PAR_ID_RESEAU"]
+    volumes:
+      - /DATA/AppData/$AppID:/var/lib/zerotier-one
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: zerotier
+  category: Réseau
+  author: nasbyoni
+  developer: ZeroTier
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/zerotier.png
+  title:
+    fr_fr: ZeroTier
+    en_us: ZeroTier
+  tagline:
+    fr_fr: "Réseau privé virtuel entre vos appareils"
+  description:
+    fr_fr: "Remplacez REMPLACER_PAR_ID_RESEAU par l'identifiant de votre réseau ZeroTier (my.zerotier.com) dans les paramètres avancés, puis autorisez le NAS dans la console ZeroTier."
+  port_map: ""
+  scheme: http
+  index: /
+x-nasbyoni:
+  direct_ports: ["9993/udp"]

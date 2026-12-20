@@ -1,0 +1,57 @@
+#!/bin/bash
+# Premier démarrage : pont réseau br0 (pour les VM en mode « pont »), clés SSH, réseau NAT des VM.
+set -u
+log() { echo "[firstboot] $*"; }
+
+# clés SSH
+ls /etc/ssh/ssh_host_*_key >/dev/null 2>&1 || ssh-keygen -A
+systemd-machine-id-setup >/dev/null 2>&1 || true
+
+# pont br0 sur la première carte filaire (de préférence branchée)
+NIC=""
+for i in /sys/class/net/*; do
+  n=$(basename "$i")
+  [ -e "$i/device" ] || continue
+  [ -d "$i/wireless" ] && continue
+  case "$n" in lo|docker*|veth*|virbr*|vnet*|br*|tap*) continue ;; esac
+  [ -z "$NIC" ] && NIC=$n
+  if [ "$(cat "$i/carrier" 2>/dev/null)" = "1" ]; then NIC=$n; break; fi
+done
+if [ -n "$NIC" ] && ! nmcli -t -f NAME con show | grep -qx br0; then
+  log "création du pont br0 sur $NIC"
+  nmcli -t -f UUID,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}' | xargs -r -n1 nmcli con delete >/dev/null 2>&1
+  nmcli con add type bridge ifname br0 con-name br0 bridge.stp no ipv4.method auto ipv6.method auto connection.autoconnect yes
+  nmcli con add type bridge-slave ifname "$NIC" master br0 con-name "br0-$NIC" connection.autoconnect yes
+  nmcli con up br0 || true
+fi
+
+# les autres cartes filaires : chacune reçoit sa propre connexion DHCP (le NAS répond sur toutes).
+# Elles se règlent ensuite dans Réseau (IP fixe, agrégat, pont dédié aux VM…).
+for i in /sys/class/net/*; do
+  n=$(basename "$i")
+  [ -e "$i/device" ] || continue
+  [ -d "$i/wireless" ] && continue
+  case "$n" in lo|docker*|veth*|virbr*|vnet*|br*|tap*) continue ;; esac
+  [ "$n" = "$NIC" ] && continue
+  nmcli -t -f DEVICE con show | grep -qx "$n" && continue
+  nmcli -t -f NAME con show | grep -qx "lan-$n" && continue
+  log "connexion DHCP pour la carte $n"
+  nmcli con add type ethernet ifname "$n" con-name "lan-$n" ipv4.method auto ipv4.may-fail yes \
+    ipv4.route-metric 200 ipv6.method auto connection.autoconnect yes >/dev/null 2>&1 || true
+done
+
+# réseau NAT par défaut des VM
+for i in $(seq 1 20); do virsh -c qemu:///system list >/dev/null 2>&1 && break; sleep 1; done
+virsh -c qemu:///system net-info default >/dev/null 2>&1 || {
+  cat >/tmp/default-net.xml <<XML
+<network><name>default</name><forward mode='nat'/><bridge name='virbr0' stp='on' delay='0'/>
+<ip address='192.168.122.1' netmask='255.255.255.0'><dhcp><range start='192.168.122.100' end='192.168.122.254'/></dhcp></ip></network>
+XML
+  virsh -c qemu:///system net-define /tmp/default-net.xml
+}
+virsh -c qemu:///system net-autostart default >/dev/null 2>&1
+virsh -c qemu:///system net-start default >/dev/null 2>&1
+
+mkdir -p /DATA/.system
+date -Iseconds >/DATA/.system/firstboot-done
+exit 0

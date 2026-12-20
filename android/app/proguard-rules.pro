@@ -1,0 +1,1 @@
+-keepclassmembers class fr.nasbyoni.app.Bridge { @android.webkit.JavascriptInterface <methods>; }

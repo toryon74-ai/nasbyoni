@@ -1,0 +1,27 @@
+name: vaultwarden
+services:
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    ports:
+      - "8086:80"
+    volumes:
+      - /DATA/AppData/$AppID:/data
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: vaultwarden
+  category: Sécurité
+  author: nasbyoni
+  developer: Vaultwarden
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/vaultwarden.png
+  title:
+    fr_fr: Vaultwarden
+    en_us: Vaultwarden
+  tagline:
+    fr_fr: "Gestionnaire de mots de passe compatible Bitwarden"
+  description:
+    fr_fr: "Serveur Bitwarden léger. Les navigateurs exigent HTTPS : utilisez-le via Tailscale (HTTPS) ou un proxy inverse."
+  port_map: "8086"
+  scheme: http
+  index: /

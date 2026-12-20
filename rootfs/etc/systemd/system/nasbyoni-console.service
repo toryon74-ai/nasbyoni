@@ -1,0 +1,20 @@
+[Unit]
+Description=nasbyoni — écran d'accueil sur la console
+ConditionKernelCommandLine=!nasbyoni.installer=1
+After=systemd-user-sessions.service network-online.target nasbyoni-api.service
+Conflicts=getty@tty1.service
+Before=getty@tty1.service
+
+[Service]
+Type=idle
+ExecStart=/usr/lib/nasbyoni/nasbyoni-console
+StandardInput=tty-force
+StandardOutput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

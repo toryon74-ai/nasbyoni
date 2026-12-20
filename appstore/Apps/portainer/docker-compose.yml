@@ -1,0 +1,30 @@
+name: portainer
+services:
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: portainer
+    ports:
+      - "9443:9443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /DATA/AppData/$AppID:/data
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: portainer
+  category: Outils
+  author: nasbyoni
+  developer: Portainer
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/portainer.png
+  title:
+    fr_fr: Portainer
+    en_us: Portainer
+  tagline:
+    fr_fr: "Gestion Docker avancée"
+  description:
+    fr_fr: "Interface complète pour Docker (stacks, réseaux, registres). Le gestionnaire Docker de nasbyoni suffit pour l'essentiel."
+  port_map: "9443"
+  scheme: https
+  index: /
+x-nasbyoni:
+  access: admin

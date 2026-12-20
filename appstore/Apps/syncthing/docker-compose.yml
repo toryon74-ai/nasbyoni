@@ -1,0 +1,37 @@
+name: syncthing
+services:
+  syncthing:
+    image: syncthing/syncthing:latest
+    container_name: syncthing
+    hostname: nasbyoni
+    environment:
+      PUID: $PUID
+      PGID: $PGID
+    ports:
+      - "8384:8384"
+      - "22000:22000/tcp"
+      - "22000:22000/udp"
+      - "21027:21027/udp"
+    volumes:
+      - /DATA/AppData/$AppID:/var/syncthing
+      - /DATA:/DATA
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: syncthing
+  category: Fichiers
+  author: nasbyoni
+  developer: Syncthing
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/syncthing.png
+  title:
+    fr_fr: Syncthing
+    en_us: Syncthing
+  tagline:
+    fr_fr: "Synchronisation de fichiers entre vos appareils"
+  description:
+    fr_fr: "Synchronisez des dossiers entre le NAS, vos PC et téléphones, sans cloud."
+  port_map: "8384"
+  scheme: http
+  index: /
+x-nasbyoni:
+  direct_ports: ["22000/tcp", "22000/udp", "21027/udp"]

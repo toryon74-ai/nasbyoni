@@ -1,0 +1,36 @@
+name: firefox
+services:
+  firefox:
+    image: lscr.io/linuxserver/firefox:latest
+    container_name: firefox
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      PUID: $PUID
+      PGID: $PGID
+      TZ: $TZ
+      LC_ALL: fr_FR.UTF-8
+    volumes:
+      - /DATA/AppData/$AppID:/config
+      - /DATA/Downloads:/config/Downloads
+    shm_size: "1gb"
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: firefox
+  category: Outils
+  author: nasbyoni
+  developer: Mozilla / LinuxServer.io
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/firefox.png
+  title:
+    fr_fr: Firefox
+    en_us: Firefox
+  tagline:
+    fr_fr: "Un vrai navigateur qui tourne sur le NAS, affiché dans nasbyoni"
+  description:
+    fr_fr: "Firefox complet exécuté sur le NAS et affiché dans votre navigateur via la passerelle sécurisée de nasbyoni (aucun port publié). Idéal pour les sites qui refusent l'affichage intégré. Les téléchargements arrivent dans /DATA/Downloads."
+  port_map: "3000"
+  scheme: http
+  index: /
+x-nasbyoni:
+  access: admin

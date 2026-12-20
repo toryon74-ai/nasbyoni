@@ -1,0 +1,29 @@
+name: nextcloud
+services:
+  nextcloud:
+    image: nextcloud:latest
+    container_name: nextcloud
+    ports:
+      - "8080:80"
+    volumes:
+      - /DATA/AppData/$AppID/html:/var/www/html
+    environment:
+      TZ: $TZ
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: nextcloud
+  category: Cloud
+  author: nasbyoni
+  developer: Nextcloud
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/nextcloud.png
+  title:
+    fr_fr: Nextcloud
+    en_us: Nextcloud
+  tagline:
+    fr_fr: "Votre propre Google Drive : fichiers, agenda, contacts"
+  description:
+    fr_fr: "Plateforme cloud personnelle. Au premier lancement, créez le compte admin et choisissez SQLite (simple) ou une base externe."
+  port_map: "8080"
+  scheme: http
+  index: /

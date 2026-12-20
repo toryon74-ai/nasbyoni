@@ -1,0 +1,13 @@
+[Unit]
+Description=nasbyoni — valide le démarrage du système actuel (mise à jour A/B)
+ConditionKernelCommandLine=!nasbyoni.installer=1
+After=nasbyoni-api.service multi-user.target
+Requires=nasbyoni-api.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sleep 60
+ExecStart=/usr/lib/nasbyoni/nasbyoni-update mark-good
+
+[Install]
+WantedBy=multi-user.target

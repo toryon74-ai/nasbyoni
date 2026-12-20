@@ -1,0 +1,33 @@
+name: adguard-home
+services:
+  adguard-home:
+    image: adguard/adguardhome:latest
+    container_name: adguard-home
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "3000:3000/tcp"
+      - "8083:80/tcp"
+    volumes:
+      - /DATA/AppData/$AppID/work:/opt/adguardhome/work
+      - /DATA/AppData/$AppID/conf:/opt/adguardhome/conf
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: adguard-home
+  category: Réseau
+  author: nasbyoni
+  developer: AdGuard Home
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/adguard-home.png
+  title:
+    fr_fr: AdGuard Home
+    en_us: AdGuard Home
+  tagline:
+    fr_fr: "Bloqueur de pubs et traqueurs pour tout le réseau"
+  description:
+    fr_fr: "Serveur DNS filtrant. Configurez-le sur le port 3000, puis indiquez l'IP du NAS comme DNS dans votre box."
+  port_map: "3000"
+  scheme: http
+  index: /
+x-nasbyoni:
+  direct_ports: ["53/tcp", "53/udp"]

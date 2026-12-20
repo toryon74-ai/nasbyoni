@@ -1,0 +1,182 @@
+#!/bin/bash
+# =============================================================================
+#  Installeur de nasbyoni (lancé automatiquement sur tty1 depuis la clé USB)
+#  Écrans : Installer / Redémarrer  →  choix du disque  →  « tout supprimer ? »
+#  Oui = installation, Non = redémarrage. Tout le reste se fait dans l'interface web.
+# =============================================================================
+set -u
+export TERM=linux
+export NEWT_COLORS='
+root=white,black
+window=white,black
+border=brightmagenta,black
+title=brightmagenta,black
+textbox=white,black
+button=black,brightmagenta
+actbutton=white,magenta
+compactbutton=white,black
+listbox=white,black
+actlistbox=black,brightmagenta
+actsellistbox=black,brightmagenta
+entry=white,black
+gauge=brightmagenta,black
+'
+VERSION="$(. /etc/nasbyoni-release 2>/dev/null; echo "${VERSION:-1.0}")"
+TITLE="nasbyoni ${VERSION} — Installation"
+SQUASH=/run/live/medium/live/filesystem.squashfs
+T=/mnt/nasbyoni-target
+LOG=/tmp/nasbyoni-install.log
+SLOT_SIZE_MIB=10240
+ESP_SIZE_MIB=512
+MIN_DISK_GB=32
+
+msg()   { whiptail --title "$TITLE" --msgbox "$1" 14 70; }
+die()   { whiptail --title "$TITLE — Erreur" --msgbox "L'installation a échoué :\n\n$1\n\nDétails : $LOG\n\nLe NAS va redémarrer." 16 72; reboot -f; }
+fail()  { echo "$1" >/tmp/nb-fail; exit 1; }
+run()   { echo "+ $*" >>"$LOG"; "$@" >>"$LOG" 2>&1 || fail "commande échouée : $*"; }
+part()  { case "$1" in *[0-9]) echo "${1}p$2" ;; *) echo "${1}$2" ;; esac; }
+
+clear
+setfont Lat15-Fixed16 2>/dev/null || true
+dmesg -n 1 2>/dev/null || true
+
+# ------------------------------------------------------------------ écran 1
+while true; do
+  CHOICE=$(whiptail --title "$TITLE" --nocancel --menu \
+"\n   Bienvenue ! Ce programme installe nasbyoni sur un disque.\n   Tout le reste (comptes, stockage, apps, VM…) se règle\n   ensuite depuis l'interface web.\n" 18 70 4 \
+    "installer"  "Installer nasbyoni" \
+    "reboot"     "Redémarrer" \
+    "poweroff"   "Éteindre" \
+    "shell"      "Console de dépannage" 3>&1 1>&2 2>&3)
+  case "$CHOICE" in
+    installer) break ;;
+    reboot)    reboot ;;
+    poweroff)  poweroff ;;
+    shell)     clear; echo "Tapez « exit » pour revenir à l'installeur."; bash -l; ;;
+  esac
+done
+
+# ------------------------------------------------------------------ écran 2 : disque
+LIVE_DEV=$(findmnt -no SOURCE /run/live/medium 2>/dev/null | head -n1)
+LIVE_DISK=""
+[ -n "$LIVE_DEV" ] && LIVE_DISK=$(lsblk -no PKNAME "$LIVE_DEV" 2>/dev/null | head -n1)
+[ -z "$LIVE_DISK" ] && LIVE_DISK=$(basename "$LIVE_DEV" 2>/dev/null)
+
+ITEMS=()
+while read -r LINE; do
+  NAME=""; SIZE=0; TYPE=""; TRAN=""; MODEL=""
+  eval "$LINE"
+  [ "$TYPE" = "disk" ] || continue
+  case "$NAME" in loop*|sr*|zram*|ram*) continue ;; esac
+  [ "$NAME" = "$LIVE_DISK" ] && continue
+  GB=$(( SIZE / 1000000000 ))
+  [ "$GB" -lt "$MIN_DISK_GB" ] && continue
+  ITEMS+=("/dev/$NAME" "$(printf '%5s Go  %-5s %s' "$GB" "${TRAN:-?}" "${MODEL:-Disque}")")
+done < <(lsblk -dnb -P -o NAME,SIZE,TYPE,TRAN,MODEL)
+
+if [ ${#ITEMS[@]} -eq 0 ]; then
+  msg "Aucun disque compatible trouvé (minimum ${MIN_DISK_GB} Go, la clé USB d'installation est exclue).\n\nLe NAS va redémarrer."
+  reboot
+fi
+
+DISK=$(whiptail --title "$TITLE" --nocancel --menu \
+"\nSur quel disque installer le système ?\n\nConseil : un petit SSD dédié au système. Les autres disques\nseront configurés en RAID ou en volumes depuis l'interface web." \
+  20 76 8 "${ITEMS[@]}" 3>&1 1>&2 2>&3)
+
+# ------------------------------------------------------------------ écran 3 : confirmation
+INFO=$(lsblk -dno SIZE,MODEL "$DISK" | xargs)
+if ! whiptail --title "$TITLE — ATTENTION" --defaultno --yes-button "Oui" --no-button "Non" --yesno \
+"\nVoulez-vous vraiment TOUT supprimer sur :\n\n      $DISK   ($INFO)\n\nToutes les données de ce disque seront définitivement effacées.\n\nNon = annuler et redémarrer." 17 70; then
+  clear; echo "Installation annulée, redémarrage…"; sleep 2; reboot; exit 0
+fi
+
+# ------------------------------------------------------------------ installation
+: >"$LOG"; rm -f /tmp/nb-fail
+install_system() {
+  echo 2;  echo "XXX"; echo 2; echo "Préparation du disque…"; echo "XXX"
+  swapoff -a 2>/dev/null
+  for p in $(lsblk -lnpo NAME "$DISK" | tail -n +2); do umount -l "$p" 2>/dev/null; done
+  mdadm --stop --scan >>"$LOG" 2>&1 || true
+  run wipefs -af "$DISK"
+  run sgdisk --zap-all "$DISK"
+  run sgdisk -n 1:1M:+1M          -t 1:EF02 -c 1:"BIOS boot" "$DISK"
+  run sgdisk -n 2:0:+${ESP_SIZE_MIB}M -t 2:EF00 -c 2:"EFI" "$DISK"
+  run sgdisk -n 3:0:+${SLOT_SIZE_MIB}M -t 3:8304 -c 3:"nasbyoni-A" "$DISK"
+  run sgdisk -n 4:0:+${SLOT_SIZE_MIB}M -t 4:8304 -c 4:"nasbyoni-B" "$DISK"
+  run sgdisk -n 5:0:0             -t 5:8300 -c 5:"nasbyoni-DATA" "$DISK"
+  partprobe "$DISK" >>"$LOG" 2>&1; udevadm settle; sleep 2
+  ESP=$(part "$DISK" 2); RA=$(part "$DISK" 3); RB=$(part "$DISK" 4); DATA=$(part "$DISK" 5)
+
+  echo "XXX"; echo 6; echo "Formatage…"; echo "XXX"
+  run mkfs.vfat -F 32 -n NBYONI-EFI "$ESP"
+  run mkfs.ext4 -F -q -L NBYONI-A "$RA"
+  run mkfs.ext4 -F -q -L NBYONI-B "$RB"
+  run mkfs.ext4 -F -q -m 1 -L NBYONI-DATA "$DATA"
+
+  run mkdir -p "$T"
+  run mount "$RA" "$T"
+
+  echo "XXX"; echo 10; echo "Copie du système (quelques minutes)…"; echo "XXX"
+  unsquashfs -f -percentage -d "$T" "$SQUASH" 2>>"$LOG" | while read -r pct; do
+    case "$pct" in ''|*[!0-9]*) continue ;; esac
+    echo "XXX"; echo $(( 10 + pct * 70 / 100 )); echo "Copie du système… ${pct} %"; echo "XXX"
+  done
+  [ -x "$T/usr/lib/nasbyoni/nasbyoni-api" ] || fail "la copie du système est incomplète"
+
+  echo "XXX"; echo 82; echo "Configuration…"; echo "XXX"
+  mkdir -p "$T/boot/efi" "$T/DATA"
+  run mount "$ESP" "$T/boot/efi"
+  run mount "$DATA" "$T/DATA"
+  for d in dev proc sys run; do run mount --rbind /$d "$T/$d"; done
+  [ -d /sys/firmware/efi/efivars ] && mount --bind /sys/firmware/efi/efivars "$T/sys/firmware/efi/efivars" 2>/dev/null
+
+  ESP_UUID=$(blkid -s UUID -o value "$ESP")
+  cat >"$T/etc/fstab" <<EOF
+# nasbyoni — la racine (système A ou B) est donnée par le noyau
+UUID=$ESP_UUID  /boot/efi  vfat  umask=0077,nofail  0 1
+LABEL=NBYONI-DATA  /DATA  ext4  defaults,noatime  0 2
+EOF
+  echo "nasbyoni" >"$T/etc/hostname"
+  printf '127.0.0.1\tlocalhost\n127.0.1.1\tnasbyoni\n::1\tlocalhost ip6-localhost ip6-loopback\n' >"$T/etc/hosts"
+  rm -f "$T/etc/machine-id" "$T/var/lib/dbus/machine-id"; : >"$T/etc/machine-id"
+  rm -f "$T"/etc/ssh/ssh_host_*
+  mkdir -p "$T/etc/nasbyoni"; date -Iseconds >"$T/etc/nasbyoni/installed"
+
+  # retrait des paquets « live » et régénération de l'initramfs
+  chroot "$T" /bin/bash -c "DEBIAN_FRONTEND=noninteractive dpkg --purge live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >/dev/null 2>&1; true"
+  echo "XXX"; echo 86; echo "Préparation du démarrage…"; echo "XXX"
+  run chroot "$T" update-initramfs -u -k all
+  (cd "$T" && K=$(ls boot/vmlinuz-* | sort -V | tail -n1) && I=$(ls boot/initrd.img-* | sort -V | tail -n1) && ln -sf "$K" vmlinuz && ln -sf "$I" initrd.img)
+
+  # ---------------- GRUB (BIOS + UEFI) avec deux systèmes A / B
+  echo "XXX"; echo 90; echo "Installation du chargeur de démarrage…"; echo "XXX"
+  run chroot "$T" grub-install --target=i386-pc --boot-directory=/boot/efi --recheck "$DISK"
+  run chroot "$T" grub-install --target=x86_64-efi --efi-directory=/boot/efi --boot-directory=/boot/efi --bootloader-id=nasbyoni --removable --no-nvram
+  if [ -d /sys/firmware/efi ]; then
+    chroot "$T" grub-install --target=x86_64-efi --efi-directory=/boot/efi --boot-directory=/boot/efi --bootloader-id=nasbyoni >>"$LOG" 2>&1 || true
+  fi
+  install -m 0644 "$T/usr/lib/nasbyoni/grub.cfg" "$T/boot/efi/grub/grub.cfg"
+  chroot "$T" grub-editenv /boot/efi/grub/grubenv create
+  chroot "$T" grub-editenv /boot/efi/grub/grubenv set saved_entry=A
+
+  # ---------------- partition DATA
+  mkdir -p "$T/DATA/.system" "$T/DATA/AppData" "$T/DATA/Media" "$T/DATA/Documents" "$T/DATA/Downloads" "$T/DATA/ISOs" "$T/DATA/VMs" "$T/DATA/Backups"
+  chroot "$T" chgrp -R nasbyoni /DATA/Media /DATA/Documents /DATA/Downloads 2>/dev/null
+  chmod 2775 "$T/DATA/Media" "$T/DATA/Documents" "$T/DATA/Downloads"
+
+  echo "XXX"; echo 97; echo "Finalisation…"; echo "XXX"
+  sync
+  [ -d "$T/sys/firmware/efi/efivars" ] && umount "$T/sys/firmware/efi/efivars" 2>/dev/null
+  for d in run sys proc dev; do umount -R "$T/$d" 2>/dev/null || umount -lR "$T/$d"; done
+  umount "$T/DATA" "$T/boot/efi" "$T"
+  echo 100
+}
+install_system | whiptail --title "$TITLE" --gauge "Installation…" 9 70 0
+[ -s /tmp/nb-fail ] && die "$(cat /tmp/nb-fail)"
+[ -e "$LOG" ] && cp "$LOG" /run/ 2>/dev/null
+
+IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+whiptail --title "$TITLE" --ok-button "Redémarrer" --msgbox \
+"\nInstallation terminée !\n\n1. Retirez la clé USB.\n2. Le NAS redémarre.\n3. Sur un PC du même réseau, ouvrez :\n\n      http://nasbyoni.local\n   ou l'adresse IP affichée sur l'écran du NAS.\n\nUn assistant vous fera créer votre compte administrateur." 20 70
+eject -m /run/live/medium >/dev/null 2>&1 || true
+reboot

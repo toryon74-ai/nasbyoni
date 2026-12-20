@@ -1,0 +1,37 @@
+name: qbittorrent
+services:
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    environment:
+      PUID: $PUID
+      PGID: $PGID
+      TZ: $TZ
+      WEBUI_PORT: 8085
+    ports:
+      - "8085:8085"
+      - "6881:6881"
+      - "6881:6881/udp"
+    volumes:
+      - /DATA/AppData/$AppID:/config
+      - /DATA/Downloads:/downloads
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: qbittorrent
+  category: Téléchargement
+  author: nasbyoni
+  developer: qBittorrent
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/qbittorrent.png
+  title:
+    fr_fr: qBittorrent
+    en_us: qBittorrent
+  tagline:
+    fr_fr: "Client BitTorrent avec interface web"
+  description:
+    fr_fr: "Les téléchargements arrivent dans /DATA/Downloads. Le mot de passe initial de l'utilisateur « admin » est affiché dans les journaux du conteneur."
+  port_map: "8085"
+  scheme: http
+  index: /
+x-nasbyoni:
+  direct_ports: ["6881/tcp", "6881/udp"]

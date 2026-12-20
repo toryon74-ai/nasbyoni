@@ -1,0 +1,27 @@
+name: uptime-kuma
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: uptime-kuma
+    ports:
+      - "3001:3001"
+    volumes:
+      - /DATA/AppData/$AppID:/app/data
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: uptime-kuma
+  category: Outils
+  author: nasbyoni
+  developer: Uptime Kuma
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/uptime-kuma.png
+  title:
+    fr_fr: Uptime Kuma
+    en_us: Uptime Kuma
+  tagline:
+    fr_fr: "Surveillez vos sites et services"
+  description:
+    fr_fr: "Tableau de bord de supervision avec alertes (Discord, Telegram, e-mail…)."
+  port_map: "3001"
+  scheme: http
+  index: /

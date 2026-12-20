@@ -1,0 +1,43 @@
+# Pare-feu par défaut de nasbyoni (avant le premier démarrage de l API : tout est fermé sauf l interface web et la passerelle)
+table inet nasbyoni
+delete table inet nasbyoni
+table inet nasbyoni {
+	set lan4 { type ipv4_addr; flags interval; elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 } }
+	set lan6 { type ipv6_addr; flags interval; elements = { fc00::/7, fe80::/10 } }
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state established,related accept
+		ct state invalid drop
+		# réseaux internes du NAS (Docker, VM en NAT)
+		iifname "docker0" accept
+		iifname "br-*" accept
+		iifname "virbr*" accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		udp dport { 68, 546 } accept
+		# accès réservé au réseau local et à Tailscale
+		ip saddr != @lan4 drop
+		ip6 saddr != @lan6 drop
+		tcp dport { 80, 8090 } accept
+		udp dport { 5353 } accept
+		limit rate 6/minute log prefix "nasbyoni-fw: " level info
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+		# connexions qui entrent vers un conteneur Docker
+		oifname "docker0" jump to_apps
+		oifname "br-*" jump to_apps
+	}
+
+	chain to_apps {
+		iifname "docker0" return
+		iifname "br-*" return
+		ct state established,related return
+		ip saddr != @lan4 drop
+		ip6 saddr != @lan6 drop
+		limit rate 6/minute log prefix "nasbyoni-fw-app: " level info
+		drop
+	}
+}

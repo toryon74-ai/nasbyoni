@@ -1,0 +1,30 @@
+name: jellyfin
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: jellyfin
+    user: "1000:1000"
+    ports:
+      - "8096:8096"
+    volumes:
+      - /DATA/AppData/$AppID/config:/config
+      - /DATA/AppData/$AppID/cache:/cache
+      - /DATA/Media:/media
+    restart: unless-stopped
+x-casaos:
+  architectures: [amd64, arm64]
+  main: jellyfin
+  category: Médias
+  author: nasbyoni
+  developer: Jellyfin
+  icon: https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/jellyfin.png
+  title:
+    fr_fr: Jellyfin
+    en_us: Jellyfin
+  tagline:
+    fr_fr: "Votre Netflix perso, libre et gratuit"
+  description:
+    fr_fr: "Serveur multimédia : films, séries, musique et photos, sur TV, téléphone et navigateur. Vos médias sont lus depuis /DATA/Media. Pour le transcodage matériel Intel/AMD, ajoutez « devices: [/dev/dri:/dev/dri] » dans les paramètres avancés."
+  port_map: "8096"
+  scheme: http
+  index: /
