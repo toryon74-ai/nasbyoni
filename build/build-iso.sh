@@ -92,7 +92,8 @@ for L in "$ROOT/build/live/package-lists/"*.list.chroot; do
     : > "$DEST"
     while read -r P; do
       P="${P%%#*}"; P="$(echo "$P" | xargs)"; [ -n "$P" ] || continue
-      if apt-cache show "$P" >/dev/null 2>&1; then echo "$P" >> "$DEST"; else echo "  ⚠ paquet absent de Debian 13, ignoré : $P"; fi
+      C=$(apt-cache policy "$P" 2>/dev/null | awk '/Candidate:/{print $2}')
+      if [ -n "$C" ] && [ "$C" != "(none)" ]; then echo "$P" >> "$DEST"; else echo "  ⚠ paquet absent de Debian 13, ignoré : $P"; fi
     done < "$L"
   else
     cp "$L" "$DEST"
