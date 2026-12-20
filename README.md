@@ -12,6 +12,7 @@
 
 - **ISO d'installation** : [Releases](https://github.com/toryon74-ai/nasbyoni/releases) → `nasbyoni-x.y.z-amd64.iso`, à mettre sur une clé USB avec Rufus ou balenaEtcher.
 - **Application Android** : [nasbyoni.apk](https://github.com/toryon74-ai/nasbyoni/releases/latest/download/nasbyoni.apk)
+- **Publication automatique** : chaque modification envoyée sur `main` construit une nouvelle version (numéro suivant), avec l'ISO, la mise à jour complète, la mise à jour rapide et l'APK.
 - **Mises à jour** : un NAS installé depuis cette ISO surveille ce dépôt tout seul (Paramètres › Mises à jour). Mise à jour rapide sans redémarrage, ou complète (A/B) avec un redémarrage et retour automatique en cas de problème.
 
 ## Fonctionnalités

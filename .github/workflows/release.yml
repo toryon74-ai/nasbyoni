@@ -9,7 +9,10 @@
 name: Publier une version
 
 on:
+  # chaque modification poussée sur main publie une nouvelle version complète (ISO + mises à jour)
   push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", ".github/workflows/android.yml"]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -24,17 +27,33 @@ on:
 permissions:
   contents: write
 
+# une seule publication à la fois, dans l'ordre des modifications
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    outputs:
+      version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Version
         id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}"; else V="${GITHUB_REF_NAME#v}"; fi
+          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then V="${GITHUB_REF_NAME#v}"
+          else
+            # poussée sur main : version suivante (1.0.4 → 1.0.5)
+            LAST=$(gh release view --json tagName -q .tagName 2>/dev/null || echo v1.0.0)
+            IFS=. read -r MA MI PA <<< "${LAST#v}"
+            V="$MA.$MI.$((PA + 1))"
+          fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "tag=v$V" >> "$GITHUB_OUTPUT"
           sed -i "0,/^version = \".*\"/s//version = \"$V\"/" backend/Cargo.toml
@@ -86,9 +105,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Version
         id: v
-        run: |
-          if [ -n "${{ inputs.version }}" ]; then V="${{ inputs.version }}"; else V="${GITHUB_REF_NAME#v}"; fi
-          echo "version=$V" >> "$GITHUB_OUTPUT"
+        run: echo "version=${{ needs.build.outputs.version }}" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
