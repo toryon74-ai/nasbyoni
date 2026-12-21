@@ -509,6 +509,7 @@ pub fn routes() -> Router<AppState> {
         .route("/files/copy", post(copy))
         .route("/files/read", get(read_text))
         .route("/files/usage", get(usage))
+        .route("/files/search", get(search))
         .route("/files/write", post(write_text))
 }
 
@@ -575,4 +576,70 @@ async fn usage(u: AuthUser, State(st): State<AppState>, Query(q): Query<PathQ>) 
         "disk": { "size": nums.first(), "avail": nums.get(1) },
         "parent": if roots(&st).iter().any(|r| r.canonicalize().map(|r| r == dir).unwrap_or(false)) { None } else { dir.parent().map(|p| p.to_string_lossy().to_string()) },
     })))
+}
+
+#[derive(Deserialize)]
+struct SearchQ {
+    q: String,
+    /// dossier où chercher (par défaut : tous les emplacements accessibles)
+    path: Option<String>,
+}
+
+/// Recherche de fichiers et dossiers par nom (sans tenir compte des majuscules ni des accents simples).
+async fn search(u: AuthUser, State(st): State<AppState>, Query(q): Query<SearchQ>) -> ApiResult<Json<Value>> {
+    let term = q.q.trim().to_string();
+    if term.chars().count() < 2 {
+        return Err(ApiError::bad("tapez au moins 2 caractères"));
+    }
+    let bases: Vec<PathBuf> = match q.path.as_deref().filter(|p| !p.is_empty()) {
+        Some(p) => vec![check_path(&st, p, true)?],
+        None => {
+            // emplacements visibles par ce compte (comme le panneau de gauche de Fichiers)
+            let Json(v) = get_roots(u.clone(), State(st.clone())).await?;
+            v.iter().filter_map(|r| r["path"].as_str()).filter_map(|p| PathBuf::from(p).canonicalize().ok()).collect()
+        }
+    };
+    let mut bases: Vec<PathBuf> = bases.into_iter().filter(|b| authorize(&st, &u, b, false).is_ok()).collect();
+    // un emplacement déjà inclus dans un autre n'est pas parcouru deux fois
+    bases.sort();
+    bases.dedup();
+    let all = bases.clone();
+    bases.retain(|b| !all.iter().any(|o| o != b && b.starts_with(o)));
+    // caractères spéciaux de find neutralisés
+    let pat: String = term.chars().map(|c| if "*?[]\\".contains(c) { '?' } else { c }).collect();
+    let mut out = vec![];
+    let mut truncated = false;
+    for b in bases {
+        let bs = b.to_string_lossy().to_string();
+        let r = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            tokio::process::Command::new("find")
+                .args([&bs, "-xdev", "(", "-name", ".nasbyoni", "-o", "-name", crate::trash::DIR, "-o", "-name", ".system", ")", "-prune", "-o",
+                    "-iname", &format!("*{pat}*"), "-printf", "%y\t%s\t%T@\t%p\n"])
+                .output(),
+        )
+        .await;
+        let Ok(Ok(o)) = r else { truncated = true; continue };
+        for line in String::from_utf8_lossy(&o.stdout).lines() {
+            let mut it = line.splitn(4, '\t');
+            let (Some(kind), Some(size), Some(mt), Some(path)) = (it.next(), it.next(), it.next(), it.next()) else { continue };
+            let p = PathBuf::from(path);
+            // droits vérifiés élément par élément (dossiers privés d'autres comptes)
+            if authorize(&st, &u, &p, false).is_err() {
+                continue;
+            }
+            out.push(json!({
+                "path": path, "name": p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                "dir": kind == "d", "size": size.parse::<u64>().unwrap_or(0), "mtime": mt.split('.').next().and_then(|x| x.parse::<i64>().ok()),
+            }));
+            if out.len() >= 300 {
+                truncated = true;
+                break;
+            }
+        }
+        if out.len() >= 300 {
+            break;
+        }
+    }
+    Ok(Json(json!({ "items": out, "truncated": truncated })))
 }

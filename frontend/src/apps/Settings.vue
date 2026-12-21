@@ -151,6 +151,7 @@
       </template>
 
       <NotifyPanel v-if="sec === 'notify'" />
+      <DiagPanel v-if="sec === 'diag'" @goto="(x) => (sec = x)" />
 
       <!-- APPLICATION MOBILE -->
       <template v-if="sec === 'mobile'">
@@ -196,8 +197,9 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import QRCode from 'qrcode'
-import { Smartphone, BellRing, Link2, ImageUp, ImagePlus } from 'lucide-vue-next'
+import { Smartphone, BellRing, Link2, ImageUp, ImagePlus, Stethoscope } from 'lucide-vue-next'
 import NotifyPanel from './settings/NotifyPanel.vue'
+import DiagPanel from './settings/DiagPanel.vue'
 import { Settings2, Palette, UserCog, Download, ScrollText, ShieldCheck, RefreshCw, Info, Undo2, Zap, Layers, Github, AlertTriangle, CheckCircle2 } from 'lucide-vue-next'
 import { api, bytes, date, upload } from '../api'
 import { store, toast, toastError, pollJobsSoon, waitJob, saveDesk } from '../store'
@@ -211,6 +213,7 @@ const sections = [
   { id: 'account', label: 'Mon compte', icon: UserCog },
   { id: 'update', label: 'Mises à jour', icon: Download, admin: true },
   { id: 'notify', label: 'Notifications', icon: BellRing, admin: true },
+  { id: 'diag', label: 'Diagnostic', icon: Stethoscope, admin: true },
   { id: 'logs', label: 'Journaux', icon: ScrollText, admin: true },
   { id: 'mobile', label: 'Application mobile', icon: Smartphone },
 ]

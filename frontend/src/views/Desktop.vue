@@ -8,7 +8,7 @@
       </div>
       <div class="search glass">
         <Search :size="16" />
-        <input v-model="query" :placeholder="t('Rechercher une application…')" @keydown.enter="openFirst" />
+        <input v-model="query" :placeholder="t('Rechercher une appli ou un fichier…')" @keydown.enter="openFirst" />
       </div>
       <div class="row right-tools">
         <button v-if="isAdmin && store.update && store.update.available" class="btn ghost tb upd" :title="t('Mise à jour disponible')" @click="open(appById('settings'), { section: 'update' })">
@@ -86,7 +86,7 @@
             </button>
           </div>
         </div>
-        <div class="group">
+        <div v-if="filteredSystem.length" class="group">
           <h4 class="gtitle">{{ t('Système') }}</h4>
           <div class="grid" :class="gridClass">
             <button v-for="a in filteredSystem" :key="a.id" class="tile" :class="{ hid: isHidden('sys:' + a.id), editing }" :draggable="editing"
@@ -98,6 +98,7 @@
             </button>
           </div>
         </div>
+        <button v-if="q.length >= 2" class="fsearch-go glass" @click="searchFiles"><Search :size="16" />{{ t('Chercher « {q} » dans les fichiers', { q: query.trim() }) }}<span class="faint tiny">Entrée</span></button>
       </section>
     </main>
 
@@ -201,6 +202,11 @@ const open = (a, props) => { menu.value = null; ctx.value = null; openApp(a, pro
 function openFirst() {
   if (filteredInstalled.value[0]) openInstalled(filteredInstalled.value[0])
   else if (filteredSystem.value[0]) open(filteredSystem.value[0])
+  else if (q.value.length >= 2) searchFiles()
+}
+function searchFiles() {
+  open(appById('files'), { key: 'search:' + Date.now(), search: query.value.trim(), title: t('Recherche — {q}', { q: query.value.trim() }) })
+  query.value = ''
 }
 function openInstalled(a) {
   ctx.value = null
@@ -285,6 +291,8 @@ onUnmounted(() => {
 .content { flex: 1; min-height: 0; display: flex; gap: 22px; padding: 8px 22px 90px; overflow: auto; }
 .widgets { width: 300px; flex: none; }
 .content.w-right { flex-direction: row-reverse; }
+.fsearch-go { align-self: flex-start; display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px; border: 1px solid var(--border); color: var(--text); font: inherit; cursor: pointer; }
+.fsearch-go:hover { border-color: var(--accent); }
 .editbar { padding: 10px 14px; border-radius: 14px; gap: 10px; }
 .tile.editing { cursor: grab; animation: wiggle .35s ease-in-out infinite alternate; }
 .tile.editing:nth-child(2n) { animation-delay: .15s; }

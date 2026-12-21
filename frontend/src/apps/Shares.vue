@@ -7,6 +7,10 @@
     <section class="app-main">
       <template v-if="tab === 'shares'">
         <div class="toolbar"><h2>{{ t('Dossiers partagés') }}</h2><div class="grow"></div><button class="btn primary sm" @click="edit()"><Plus :size="14" />{{ t('Nouveau partage') }}</button></div>
+        <div v-if="smbDown" class="notice danger row between wrap">
+          <span>{{ t('Le service SMB est arrêté : Windows et Mac ne peuvent pas ouvrir les partages.') }}</span>
+          <button class="btn sm primary" @click="svc(smbDown, 'start'); setTimeout(loadServices, 2500)">{{ t('Démarrer SMB') }}</button>
+        </div>
         <div v-if="!shares.length" class="empty"><Share2 :size="44" />{{ t('Aucun partage. Créez-en un pour accéder à vos fichiers depuis Windows, Mac, Linux ou un téléphone.') }}</div>
         <div v-for="s in shares" :key="s.name" class="card col">
           <div class="row between wrap">
@@ -27,8 +31,36 @@
             <div v-if="s.ftp" class="url" @click="copy(s.urls.ftp)"><span class="tiny faint">FTP</span><code>{{ s.urls.ftp }}</code></div>
             <div v-if="s.ftp" class="url" @click="copy(s.urls.sftp)"><span class="tiny faint">SFTP</span><code>{{ s.urls.sftp }}</code></div>
           </div>
-          <div class="tiny muted">{{ accessText(s) }}</div>
+          <div class="row between wrap">
+            <span class="tiny muted">{{ accessText(s) }}</span>
+            <button v-if="s.smb" class="btn xs ghost" @click="howto = s"><HelpCircle :size="13" />{{ t('Comment se connecter ?') }}</button>
+          </div>
         </div>
+        <Modal v-if="howto" :title="t('Ouvrir « {n} » depuis un appareil', { n: howto.name })" width="min(620px,96vw)" @close="howto = null">
+          <div class="tabs"><button v-for="o in ['win', 'mac', 'linux', 'phone']" :key="o" class="tab" :class="{ active: os === o }" @click="os = o">{{ { win: 'Windows', mac: 'Mac', linux: 'Linux', phone: t('Téléphone') }[o] }}</button></div>
+          <ol class="steps small" v-if="os === 'win'">
+            <li>{{ t('Ouvrez l’Explorateur de fichiers, puis faites un clic droit sur « Ce PC » › « Connecter un lecteur réseau ».') }}</li>
+            <li>{{ t('Dossier :') }} <code class="cp" @click="copy(howto.urls.smb_windows)">{{ howto.urls.smb_windows }}</code></li>
+            <li>{{ t('Cochez « Se connecter à l’aide d’informations d’identification différentes », puis entrez votre nom d’utilisateur et votre mot de passe du NAS.') }}</li>
+            <li class="faint">{{ t('Plus rapide : touches Windows + R, collez l’adresse ci-dessus, Entrée.') }}</li>
+          </ol>
+          <ol class="steps small" v-if="os === 'mac'">
+            <li>{{ t('Dans le Finder : menu Aller › Se connecter au serveur (⌘K).') }}</li>
+            <li>{{ t('Adresse :') }} <code class="cp" @click="copy(howto.urls.smb_mac)">{{ howto.urls.smb_mac }}</code></li>
+            <li>{{ t('Choisissez « Utilisateur enregistré » et entrez vos identifiants du NAS.') }}</li>
+            <li v-if="howto.timemachine" class="faint">{{ t('Time Machine : Réglages Système › Général › Time Machine › Ajouter un disque de sauvegarde.') }}</li>
+          </ol>
+          <ol class="steps small" v-if="os === 'linux'">
+            <li>{{ t('Dans le gestionnaire de fichiers : « Autres emplacements » › « Connexion à un serveur ».') }}</li>
+            <li>{{ t('Adresse :') }} <code class="cp" @click="copy(howto.urls.smb_mac)">{{ howto.urls.smb_mac }}</code></li>
+            <li class="faint">{{ t('En ligne de commande :') }} <code>sudo mount -t cifs {{ howto.urls.smb_windows.replace(/\\/g, '/') }} /mnt/{{ howto.name.toLowerCase() }} -o username=VOTRE_NOM</code></li>
+          </ol>
+          <ol class="steps small" v-if="os === 'phone'">
+            <li>{{ t('iPhone : app Fichiers › ⋯ › Se connecter au serveur, adresse :') }} <code class="cp" @click="copy(howto.urls.smb_mac)">{{ howto.urls.smb_mac }}</code></li>
+            <li>{{ t('Android : l’appli nasbyoni (Paramètres › Application mobile), ou une appli de fichiers qui gère SMB (ex. « Fichiers » de Google, CX Explorer).') }}</li>
+          </ol>
+          <div class="tiny faint">{{ t('Cliquez sur une adresse pour la copier. Hors de chez vous, utilisez l’accès à distance (Tailscale ou ZeroTier dans la Boutique).') }}</div>
+        </Modal>
       </template>
 
       <template v-if="tab === 'services'">
@@ -78,8 +110,8 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
-import { Share2, Server, Plus, FolderOpen, Pencil, Trash2, RotateCcw } from 'lucide-vue-next'
+import { computed, onMounted, ref } from 'vue'
+import { Share2, Server, Plus, FolderOpen, Pencil, Trash2, RotateCcw, HelpCircle } from 'lucide-vue-next'
 import { api } from '../api'
 import { toast, toastError } from '../store'
 import { t } from '../i18n'
@@ -92,6 +124,9 @@ const services = ref([])
 const roots = ref([])
 const dlg = ref(null)
 const busy = ref(false)
+const howto = ref(null)
+const os = ref(/Mac/.test(navigator.userAgent) ? 'mac' : /Android|iPhone/.test(navigator.userAgent) ? 'phone' : /Linux/.test(navigator.userAgent) ? 'linux' : 'win')
+const smbDown = computed(() => shares.value.some((x) => x.smb) && services.value.length ? services.value.find((x) => x.name === 'smbd' && !x.active) || null : null)
 async function load() { try { const r = await api.get('/shares'); shares.value = r.shares; users.value = r.users } catch (e) { toastError(e) } }
 async function loadServices() { try { services.value = await api.get('/system/services') } catch (e) { toastError(e) } }
 function edit(s) {
@@ -117,7 +152,7 @@ function accessText(s) {
   if (!s.ro_users.length && !s.rw_users.length) return t('Tous les utilisateurs : lecture et écriture')
   return [s.rw_users.length ? t('Écriture') + ' : ' + s.rw_users.join(', ') : '', s.ro_users.length ? t('Lecture') + ' : ' + s.ro_users.join(', ') : ''].filter(Boolean).join(' · ')
 }
-onMounted(() => { load(); api.get('/files/roots').then((r) => (roots.value = r)) })
+onMounted(() => { load(); loadServices(); api.get('/files/roots').then((r) => (roots.value = r)) })
 </script>
 
 <style scoped>
@@ -125,4 +160,7 @@ onMounted(() => { load(); api.get('/files/roots').then((r) => (roots.value = r))
 .url { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--border); cursor: copy; }
 .url code { word-break: break-all; }
 .protos { gap: 18px; }
+.steps { display: flex; flex-direction: column; gap: 8px; padding-left: 20px; margin: 4px 0; line-height: 1.5; }
+.cp { cursor: pointer; }
+.cp:hover { color: var(--accent); }
 </style>

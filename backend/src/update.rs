@@ -24,7 +24,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 
 const UA: &str = "nasbyoni-updater";
 
-fn last() -> &'static Mutex<Option<Value>> {
+pub fn last() -> &'static Mutex<Option<Value>> {
     static L: OnceLock<Mutex<Option<Value>>> = OnceLock::new();
     L.get_or_init(|| Mutex::new(None))
 }

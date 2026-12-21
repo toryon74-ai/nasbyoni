@@ -33,6 +33,30 @@
     <section v-if="mode === 'trash'" class="app-main"><TrashView @restored="load" /></section>
     <section v-else-if="mode === 'usage'" class="app-main"><SpaceAnalyzer :path="cwd" :key="cwd" /></section>
     <section v-else-if="mode === 'links'" class="app-main"><LinksView /></section>
+    <section v-else-if="mode === 'search'" class="app-main col" style="gap: 10px">
+      <div class="row between wrap">
+        <div><h3 style="margin: 0">{{ t('Résultats pour « {q} »', { q: lastQ }) }}</h3>
+          <div class="tiny muted mono">{{ searchIn || t('tous vos emplacements') }}</div></div>
+        <div class="row">
+          <form class="fsearch" @submit.prevent="doSearch(false)"><Search :size="14" /><input v-model="sq" /></form>
+          <button class="btn sm" @click="mode = 'files'">{{ t('Fermer') }}</button>
+        </div>
+      </div>
+      <div v-if="searching" class="row"><span class="spinner"></span>{{ t('Recherche…') }}</div>
+      <div v-else-if="!results.length" class="empty"><SearchX :size="40" />{{ t('Aucun fichier ne correspond.') }}</div>
+      <div v-else class="col" style="gap: 2px">
+        <div class="tiny faint">{{ t('{n} résultat(s)', { n: results.length }) }}<span v-if="resTrunc"> · {{ t('affinez la recherche pour en voir plus') }}</span></div>
+        <button v-for="r in results" :key="r.path" class="srow" @click="openResult(r)">
+          <component :is="r.dir ? Folder : File" :size="17" :style="{ color: r.dir ? 'var(--accent)' : 'var(--faint)' }" />
+          <span class="col" style="min-width: 0; gap: 0; align-items: flex-start">
+            <span class="ellipsis">{{ r.name }}</span>
+            <span class="tiny faint ellipsis mono">{{ r.path.slice(0, r.path.length - r.name.length - 1) }}</span>
+          </span>
+          <span class="grow"></span>
+          <span class="tiny faint">{{ r.dir ? '' : bytes(r.size) }}</span>
+        </button>
+      </div>
+    </section>
     <section v-else class="app-main fm">
       <div class="toolbar">
         <button class="btn sm icon" :disabled="!parent" @click="go(parent)"><ArrowUp :size="15" /></button>
@@ -41,6 +65,9 @@
           <button v-for="(c, i) in crumbs" :key="i" class="crumb" @click="go(c.path)">{{ c.name }}</button>
         </div>
         <div class="grow"></div>
+        <form class="fsearch" @submit.prevent="doSearch(true)">
+          <Search :size="14" /><input v-model="sq" :placeholder="t('Rechercher dans ce dossier…')" @keydown.esc="sq = ''" />
+        </form>
         <button class="btn sm icon" :title="t('Analyser l’espace de ce dossier')" @click="mode = 'usage'"><PieChart :size="14" /></button>
         <button class="btn sm" @click="mkdir"><FolderPlus :size="14" />{{ t('Dossier') }}</button>
         <button class="btn sm primary" @click="fileInput.click()"><Upload :size="14" />{{ t('Envoyer') }}</button>
@@ -106,12 +133,12 @@ import TrashView from '../components/TrashView.vue'
 import SpaceAnalyzer from '../components/SpaceAnalyzer.vue'
 import LinksView from '../components/LinksView.vue'
 import LinkDialog from '../components/LinkDialog.vue'
-import { Plus, Server, MoreHorizontal, PieChart, Link2 } from 'lucide-vue-next'
+import { Plus, Server, MoreHorizontal, PieChart, Link2, Search, SearchX } from 'lucide-vue-next'
 import { store, openApp, toast, toastError, pollJobsSoon, waitJob } from '../store'
 import { innerApps } from '../apps'
 import { t } from '../i18n'
 
-const props = defineProps({ path: String })
+const props = defineProps({ path: String, search: String })
 const roots = ref([])
 const cwd = ref(props.path || '')
 const entries = ref([])
@@ -122,7 +149,31 @@ const uploading = ref(0)
 const drag = ref(false)
 const clip = ref(null)
 const fileInput = ref(null)
-const mode = ref('files')
+const mode = ref(props.search ? 'search' : 'files')
+const sq = ref(props.search || '')
+const lastQ = ref('')
+const searchIn = ref('')
+const results = ref([])
+const resTrunc = ref(false)
+const searching = ref(false)
+async function doSearch(here) {
+  const q = sq.value.trim()
+  if (q.length < 2) return
+  if (here !== null) searchIn.value = here ? cwd.value : searchIn.value
+  mode.value = 'search'
+  lastQ.value = q
+  searching.value = true
+  try {
+    const r = await api.get('/files/search?q=' + encodeURIComponent(q) + (searchIn.value ? '&path=' + encodeURIComponent(searchIn.value) : ''))
+    results.value = r.items
+    resTrunc.value = r.truncated
+  } catch (e) { toastError(e) } finally { searching.value = false }
+}
+function openResult(r) {
+  if (r.dir) return go(r.path)
+  go(r.path.slice(0, r.path.length - r.name.length - 1))
+  setTimeout(() => { selection.value = [r.path] }, 400)
+}
 const linkFor = ref(null)
 const linksOn = ref(false)
 const shortcuts = [
@@ -248,6 +299,7 @@ async function doUpload(files) {
 function onDrop(e) { drag.value = false; doUpload([...e.dataTransfer.files]) }
 
 onMounted(async () => {
+  if (props.search) { searchIn.value = ''; doSearch(null) }
   try { roots.value = await api.get('/files/roots') } catch (e) { toastError(e) }
   if (!cwd.value) cwd.value = roots.value[0]?.path || '/DATA'
   load()
@@ -274,4 +326,9 @@ onMounted(async () => {
 .fname { font-size: 12.5px; text-align: center; word-break: break-word; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .table tr { cursor: default; user-select: none; }
 .dropzone { position: absolute; inset: 10px; border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--accent) 12%, var(--glass-strong)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; font-size: 15px; pointer-events: none; }
+.fsearch { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); color: var(--faint); width: 210px; }
+.fsearch:focus-within { border-color: var(--accent); }
+.fsearch input { flex: 1; min-width: 0; background: none; border: none; outline: none; color: var(--text); font: inherit; font-size: 13px; }
+.srow { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; border: none; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.srow:hover { background: var(--panel); }
 </style>

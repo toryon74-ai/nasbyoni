@@ -26,6 +26,7 @@ mod notify;
 mod trash;
 mod appsnap;
 mod cluster;
+mod diagnostic;
 mod links;
 mod power;
 mod quota;
@@ -149,6 +150,7 @@ async fn main() -> anyhow::Result<()> {
         .merge(trash::routes())
         .merge(appsnap::routes())
         .merge(cluster::routes())
+        .merge(diagnostic::routes())
         .merge(links::routes())
         .merge(update::routes())
         .merge(storage::routes())
