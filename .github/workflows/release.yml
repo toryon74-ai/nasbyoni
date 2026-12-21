@@ -83,18 +83,28 @@ jobs:
             -v "$PWD":/src -v /tmp/nbwork:/work nasbyoni-builder
           sudo chown -R "$USER" dist
 
+      # Envoi fichier par fichier avec nouveaux essais (GitHub coupe parfois les gros envois),
+      # et la version n'est rendue visible aux NAS qu'une fois TOUS les fichiers en ligne.
       - name: Publier la release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.v.outputs.tag }}
-          name: nasbyoni ${{ steps.v.outputs.version }}
-          generate_release_notes: true
-          fail_on_unmatched_files: false
-          files: |
-            dist/*.iso
-            dist/*-rootfs.squashfs
-            dist/*-app.tar.gz
-            dist/SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          set -e
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --draft --title "nasbyoni $VERSION" --generate-notes --target "$GITHUB_SHA"
+          send() {
+            for n in 1 2 3 4 5; do
+              if gh release upload "$TAG" "$1" --clobber; then return 0; fi
+              echo "::warning::envoi de $1 raté (essai $n), nouvel essai…"; sleep $((n * 30))
+            done
+            echo "::error::impossible d'envoyer $1"; return 1
+          }
+          for f in dist/*.iso dist/*-rootfs.squashfs dist/*-app.tar.gz dist/SHA256SUMS; do
+            [ -e "$f" ] && send "$f"
+          done
+          gh release edit "$TAG" --draft=false --latest
 
   # Application Android : sur une autre machine, ajoutée à la release une fois publiée.
   # Un échec ici n'empêche jamais la publication de l'ISO et des mises à jour.
