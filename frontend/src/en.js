@@ -1486,5 +1486,10 @@ export default {
  "Être prévenu": "Get alerted",
  "à droite": "on the right",
  "à gauche": "on the left",
- "Nom d'utilisateur : lettres sans accent, chiffres, - et _, commence par une lettre (les majuscules sont mises en minuscules)": "Username: unaccented letters, digits, - and _, starts with a letter (capitals are made lowercase)"
+ "Nom d'utilisateur : lettres sans accent, chiffres, - et _, commence par une lettre (les majuscules sont mises en minuscules)": "Username: unaccented letters, digits, - and _, starts with a letter (capitals are made lowercase)",
+ "Aucune application ne correspond.": "No app matches.",
+ "Résultats": "Results",
+ "Toutes les applications": "All apps",
+ "{n} applications prêtes à installer en un clic": "{n} apps ready to install in one click",
+ "À la une": "Featured"
 }
