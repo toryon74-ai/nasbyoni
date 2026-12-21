@@ -1,0 +1,10 @@
+#!/bin/sh
+# live-build (Debian 13) nomme le noyau « vmlinuz-6.12… » : le menu GRUB attend
+# /live/vmlinuz et /live/initrd.img, on crée donc ces noms (copie, l'ISO ne garde pas les liens).
+set -e
+cd live 2>/dev/null || cd binary/live
+k=$(ls -1 vmlinuz-* 2>/dev/null | sort -V | tail -1)
+i=$(ls -1 initrd.img-* 2>/dev/null | sort -V | tail -1)
+[ -n "$k" ] && [ ! -e vmlinuz ] && cp "$k" vmlinuz
+[ -n "$i" ] && [ ! -e initrd.img ] && cp "$i" initrd.img
+ls -la

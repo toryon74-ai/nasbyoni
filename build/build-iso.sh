@@ -102,6 +102,9 @@ done
 mkdir -p config/hooks/live
 cp "$ROOT/build/live/hooks/"*.hook.chroot config/hooks/live/
 chmod +x config/hooks/live/*
+mkdir -p config/hooks/normal
+cp "$ROOT/build/live/hooks/"*.hook.binary config/hooks/normal/
+chmod +x config/hooks/normal/*.hook.binary
 mkdir -p config/bootloaders
 cp -r "$ROOT/build/live/bootloaders/grub-pc" config/bootloaders/
 fi
@@ -145,6 +148,13 @@ lb build 2>&1 | tee "$WORK/build.log"
 
 ISO=$(ls -1 "$WORK"/*.iso 2>/dev/null | head -n1)
 [ -n "$ISO" ] || { echo "échec : aucune ISO produite (voir $WORK/build.log)"; exit 1; }
+# l'ISO doit contenir ce que le menu GRUB charge, sinon elle ne démarre pas
+for f in /live/vmlinuz /live/initrd.img /live/filesystem.squashfs /boot/grub/grub.cfg; do
+  xorriso -indev "$ISO" -find "$f" 2>/dev/null | grep -q "$f" || { echo "échec : $f absent de l'ISO"; xorriso -indev "$ISO" -find /live 2>/dev/null; exit 1; }
+done
+xorriso -osirrox on -indev "$ISO" -extract /boot/grub/grub.cfg "$WORK/grub-check.cfg" 2>/dev/null
+grep -q "nasbyoni.installer=1" "$WORK/grub-check.cfg" || { echo "échec : le menu GRUB nasbyoni n'est pas dans l'ISO"; cat "$WORK/grub-check.cfg"; exit 1; }
+say "ISO vérifiée : noyau, initrd, système et menu présents"
 
 OUT_ISO="$DIST/nasbyoni-$VERSION-amd64.iso"
 OUT_SQ="$DIST/nasbyoni-$VERSION-rootfs.squashfs"
