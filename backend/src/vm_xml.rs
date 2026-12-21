@@ -387,13 +387,17 @@ impl VmConfig {
         if self.display != "none" {
             // VNC est toujours présent pour la console web (noVNC)
             x += "    <graphics type='vnc' port='-1' autoport='yes' listen='127.0.0.1'>\n      <listen type='address' address='127.0.0.1'/>\n    </graphics>\n";
-            if self.display == "spice" {
+            if self.display == "spice" && qemu_module("ui-spice-core") {
                 x += "    <channel type='spicevmc'><target type='virtio' name='com.redhat.spice.0'/></channel>\n";
                 x += &format!("    <graphics type='spice' autoport='yes' listen='0.0.0.0' passwd='{}'>\n      <listen type='address' address='0.0.0.0'/>\n      <image compression='off'/>\n    </graphics>\n", esc(&self.spice_password));
                 x += "    <redirdev bus='usb' type='spicevmc'/>\n    <redirdev bus='usb' type='spicevmc'/>\n";
             }
         }
-        let video = match self.video.as_str() { "qxl" | "vga" | "bochs" | "cirrus" | "none" | "ramfb" => self.video.as_str(), _ => "virtio" };
+        let mut video = match self.video.as_str() { "qxl" | "vga" | "bochs" | "cirrus" | "none" | "ramfb" => self.video.as_str(), _ => "virtio" };
+        // Debian 13 range QXL/SPICE dans un module à part : sans lui, carte VGA standard
+        if video == "qxl" && !qemu_module("hw-display-qxl") {
+            video = "vga";
+        }
         if video == "qxl" {
             let ram = self.vram_mb.max(16) * 1024 * 4;
             x += &format!("    <video><model type='qxl' ram='{ram}' vram='{}' vgamem='16384' heads='1' primary='yes'/></video>\n", self.vram_mb.max(16) * 1024 * 4);
@@ -471,4 +475,12 @@ mod tests {
         assert!(x.contains("target dev='vda'"));
         assert!(x.contains("target dev='sda'"));
     }
+}
+
+/// Module QEMU présent ? (Debian découpe QEMU : qxl, spice… dans qemu-system-modules-spice)
+pub fn qemu_module(name: &str) -> bool {
+    let dirs = ["/usr/lib/x86_64-linux-gnu/qemu", "/usr/lib/qemu", "/usr/lib64/qemu"];
+    let found = dirs.iter().any(|d| std::path::Path::new(&format!("{d}/{name}.so")).exists());
+    // sans dossier de modules (QEMU compilé d'un bloc), on suppose que tout est inclus
+    found || !dirs.iter().any(|d| std::path::Path::new(d).is_dir())
 }

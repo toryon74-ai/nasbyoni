@@ -84,6 +84,7 @@ docker-cli
 docker-compose
 # ---- virtualisation
 qemu-system-x86
+qemu-system-modules-spice
 qemu-utils
 qemu-block-extra
 libvirt-daemon-system
