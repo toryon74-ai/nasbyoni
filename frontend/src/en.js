@@ -1491,5 +1491,11 @@ export default {
  "Résultats": "Results",
  "Toutes les applications": "All apps",
  "{n} applications prêtes à installer en un clic": "{n} apps ready to install in one click",
- "À la une": "Featured"
+ "À la une": "Featured",
+ "6 caractères minimum": "6 characters minimum",
+ "Donnez un nom à la VM": "Give the VM a name",
+ "Choisissez le fichier sur le NAS": "Choose the file on the NAS",
+ "Adresse de téléchargement invalide (https://…)": "Invalid download address (https://…)",
+ "Indiquez un identifiant": "Enter a username",
+ "Mot de passe : 6 caractères minimum": "Password: 6 characters minimum"
 }

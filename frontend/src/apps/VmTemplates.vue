@@ -33,7 +33,8 @@
           <select class="select" v-model="f.network"><option value="bridged">{{ t('Sur mon réseau (IP donnée par ma box)') }}</option><option value="nat">{{ t('NAT (isolée, accès Internet seulement)') }}</option></select></div>
         <template v-if="cur.needs_user">
           <div class="field"><label>{{ t('Identifiant') }}</label><input class="input" v-model.trim="f.username" :placeholder="cur.os === 'windows' ? 'Jean' : 'jean'" autocomplete="off" /></div>
-          <div class="field"><label>{{ t('Mot de passe') }}</label><input class="input" type="password" v-model="f.password" autocomplete="new-password" /></div>
+          <div class="field"><label>{{ t('Mot de passe') }}</label><input class="input" type="password" v-model="f.password" autocomplete="new-password" />
+            <span class="tiny" :class="f.password && f.password.length < 6 ? 'danger-text' : 'faint'">{{ t('6 caractères minimum') }}<template v-if="f.password && f.password.length < 6"> ({{ f.password.length }}/6)</template></span></div>
         </template>
         <div v-if="cur.id === 'mint'" class="field"><label>{{ t('Bureau') }}</label>
           <select class="select" v-model="f.edition"><option value="cinnamon">Cinnamon</option><option value="xfce">Xfce ({{ t('léger') }})</option><option value="mate">MATE</option></select></div>
@@ -58,6 +59,7 @@
       </div>
     </template>
     <template #footer>
+      <span v-if="cur && missing" class="small warn-text grow">{{ missing }}</span>
       <button class="btn" @click="$emit('close')">{{ t('Annuler') }}</button>
       <button class="btn primary" :disabled="!cur || busy || !ready" @click="go"><span v-if="busy" class="spinner"></span><Rocket v-else :size="15" />{{ t('Installer') }}</button>
     </template>
@@ -85,6 +87,16 @@ const initials = { debian13: 'D', ubuntu2404: 'U', mint: 'M', win11: '⊞', win1
 const names = { debian13: 'debian', ubuntu2404: 'ubuntu', mint: 'mint', win11: 'windows11', win10: 'windows10', other: 'vm' }
 const ready = computed(() => f.name && (!cur.value.needs_user || (f.username && f.password.length >= 6))
   && ((f.source !== 'iso' && f.source !== 'img') || f.image) && (f.source !== 'url' || /^https?:\/\//.test(f.url)))
+// ce qui empêche d'installer, dit clairement à côté du bouton
+const missing = computed(() => {
+  if (!cur.value) return ''
+  if (!f.name) return t('Donnez un nom à la VM')
+  if ((f.source === 'iso' || f.source === 'img') && !f.image) return t('Choisissez le fichier sur le NAS')
+  if (f.source === 'url' && !/^https?:\/\//.test(f.url)) return t('Adresse de téléchargement invalide (https://…)')
+  if (cur.value.needs_user && !f.username) return t('Indiquez un identifiant')
+  if (cur.value.needs_user && f.password.length < 6) return t('Mot de passe : 6 caractères minimum')
+  return ''
+})
 function pick(tp) {
   const prevDefault = Object.values(names).includes(f.name) || !f.name
   cur.value = tp
