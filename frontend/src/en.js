@@ -1497,5 +1497,13 @@ export default {
  "Choisissez le fichier sur le NAS": "Choose the file on the NAS",
  "Adresse de téléchargement invalide (https://…)": "Invalid download address (https://…)",
  "Indiquez un identifiant": "Enter a username",
- "Mot de passe : 6 caractères minimum": "Password: 6 characters minimum"
+ "Mot de passe : 6 caractères minimum": "Password: 6 characters minimum",
+ "NAS : {a} Go libres sur {t} Go": "NAS: {a} GB free of {t} GB",
+ "Pas assez de mémoire libre sur le NAS : baissez la mémoire de la VM": "Not enough free memory on the NAS: lower the VM memory",
+ "Productivité": "Productivity",
+ "IA": "AI",
+ "Développement": "Development",
+ "Finances": "Finance",
+ "Communication": "Communication",
+ "Jeux": "Games"
 }

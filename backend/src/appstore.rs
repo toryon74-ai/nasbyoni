@@ -85,6 +85,30 @@ fn ystr(v: &serde_yaml::Value) -> String {
     }
 }
 
+/// Catégories des catalogues CasaOS (en anglais) ramenées aux catégories de nasbyoni.
+fn french_category(c: &str) -> String {
+    let l = c.trim().to_lowercase();
+    let fr = match l.as_str() {
+        "" => "Autre",
+        "media" | "multimedia" | "video" | "music" | "gallery" | "photos" => "Médias",
+        "productivity" | "office" | "documents" => "Productivité",
+        "ai" | "artificial intelligence" | "llm" => "IA",
+        "networking" | "network" | "vpn" | "proxy" => "Réseau",
+        "developer" | "development" | "dev" | "devops" => "Développement",
+        "home" | "home automation" | "smart home" | "iot" => "Maison connectée",
+        "finance" | "money" => "Finances",
+        "social" | "chat" | "communication" => "Communication",
+        "utilities" | "utility" | "tools" | "management" | "monitoring" => "Outils",
+        "downloader" | "download" | "downloads" => "Téléchargement",
+        "backup" | "storage" | "file" | "files" | "sync" => "Fichiers",
+        "security" | "password" => "Sécurité",
+        "games" | "gaming" => "Jeux",
+        "cloud" => "Cloud",
+        _ => return c.trim().to_string(),
+    };
+    fr.to_string()
+}
+
 fn parse_app(path: &FsPath, dir_name: &str, source_id: i64, source: &str) -> Option<StoreApp> {
     let text = std::fs::read_to_string(path).ok()?;
     let doc: serde_yaml::Value = serde_yaml::from_str(&text).ok()?;
@@ -102,7 +126,7 @@ fn parse_app(path: &FsPath, dir_name: &str, source_id: i64, source: &str) -> Opt
         tagline: x.get("tagline").map(|v| localized(v, "fr_fr")).unwrap_or_default(),
         description: x.get("description").map(|v| localized(v, "fr_fr")).unwrap_or_default(),
         icon: x.get("icon").map(ystr).unwrap_or_default(),
-        category: x.get("category").map(ystr).unwrap_or_else(|| "Autre".into()),
+        category: french_category(&x.get("category").map(ystr).unwrap_or_default()),
         developer: x.get("developer").map(ystr).or_else(|| x.get("author").map(ystr)).unwrap_or_default(),
         port: x.get("port_map").map(ystr).unwrap_or_default(),
         scheme: x.get("scheme").map(ystr).filter(|s| !s.is_empty()).unwrap_or_else(|| "http".into()),
@@ -287,6 +311,24 @@ fn refresh_one(st: &AppState, id: i64, url: String, kind: String) -> Option<Stri
         let _ = std::fs::remove_file(&tmp);
         Ok("Catalogue à jour".into())
     }))
+}
+
+/// Au démarrage puis chaque jour : télécharge les catalogues en ligne jamais reçus ou vieux d'un jour.
+pub fn spawn(st: AppState) {
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+        loop {
+            for (id, _, url, kind) in sources(&st) {
+                let dir = store_dir(&st, id);
+                let old = std::fs::metadata(&dir).and_then(|m| m.modified()).ok()
+                    .and_then(|t| t.elapsed().ok()).map(|e| e.as_secs() > 86400).unwrap_or(true);
+                if old {
+                    refresh_one(&st, id, url, kind);
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3600 * 6)).await;
+        }
+    });
 }
 
 async fn refresh(_a: AdminUser, State(st): State<AppState>) -> ApiResult<Json<Value>> {

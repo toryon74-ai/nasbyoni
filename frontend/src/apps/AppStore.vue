@@ -192,7 +192,10 @@ async function delSource(s) { if (confirm(t('Retirer la source {n} ?', { n: s.na
 onMounted(async () => {
   await load()
   // premier lancement : on télécharge les catalogues en ligne automatiquement
-  if (isAdmin.value && apps.value.length < 15) refresh()
+  if (isAdmin.value) {
+    await loadSources()
+    if (sources.value.some((s) => s.kind === 'zip' && !s.apps)) refresh()
+  }
 })
 </script>
 

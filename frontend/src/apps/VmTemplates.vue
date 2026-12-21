@@ -43,7 +43,8 @@
             <select class="select" v-model="f.edition"><option v-for="e in ['Pro', 'Home', 'Education']" :key="e" :value="`${cur.label} ${e}`">{{ cur.label }} {{ e }}</option></select></div>
           <div class="field"><label>{{ t('Clé de produit') }} <span class="faint">({{ t('facultatif') }})</span></label><input class="input mono" v-model.trim="f.product_key" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" /></div>
         </template>
-        <div class="field"><label>{{ t('Mémoire') }} : {{ (f.memory_mb / 1024).toFixed(1) }} Go</label><input type="range" :min="cur.min_ram" max="32768" step="512" v-model.number="f.memory_mb" /></div>
+        <div class="field"><label>{{ t('Mémoire') }} : {{ (f.memory_mb / 1024).toFixed(1) }} Go</label><input type="range" :min="cur.min_ram" :max="memMax" step="512" v-model.number="f.memory_mb" />
+          <span v-if="mem.total_mb" class="tiny" :class="f.memory_mb > mem.available_mb ? 'danger-text' : 'faint'">{{ t('NAS : {a} Go libres sur {t} Go', { a: (mem.available_mb / 1024).toFixed(1), t: (mem.total_mb / 1024).toFixed(1) }) }}</span></div>
         <div class="field"><label>{{ t('Processeurs') }} : {{ f.cores }}</label><input type="range" min="1" max="16" v-model.number="f.cores" /></div>
         <div class="field"><label>{{ t('Disque (Go)') }}</label><input class="input" type="number" :min="cur.min_disk" v-model.number="f.disk_gb" /></div>
         <div class="field"><label>{{ t('Langue / clavier') }}</label>
@@ -85,7 +86,9 @@ const f = reactive({ name: '', source: 'auto', image: '', url: '', username: '',
 const colors = { debian13: 'linear-gradient(135deg,#d70a53,#a80030)', ubuntu2404: 'linear-gradient(135deg,#e95420,#c34113)', mint: 'linear-gradient(135deg,#87cf3e,#4b9e1c)', win11: 'linear-gradient(135deg,#00a4ef,#0067b8)', win10: 'linear-gradient(135deg,#0078d7,#004e8c)', other: 'linear-gradient(135deg,#8e9eab,#5f6c7b)' }
 const initials = { debian13: 'D', ubuntu2404: 'U', mint: 'M', win11: '⊞', win10: '⊞', other: '?' }
 const names = { debian13: 'debian', ubuntu2404: 'ubuntu', mint: 'mint', win11: 'windows11', win10: 'windows10', other: 'vm' }
-const ready = computed(() => f.name && (!cur.value.needs_user || (f.username && f.password.length >= 6))
+const mem = ref({ total_mb: 0, available_mb: 0 })
+const memMax = computed(() => Math.max(cur.value?.min_ram || 1024, Math.floor((mem.value.total_mb || 32768) / 512) * 512))
+const ready = computed(() => !(mem.value.available_mb && f.memory_mb > mem.value.available_mb) && f.name && (!cur.value.needs_user || (f.username && f.password.length >= 6))
   && ((f.source !== 'iso' && f.source !== 'img') || f.image) && (f.source !== 'url' || /^https?:\/\//.test(f.url)))
 // ce qui empêche d'installer, dit clairement à côté du bouton
 const missing = computed(() => {
@@ -95,12 +98,15 @@ const missing = computed(() => {
   if (f.source === 'url' && !/^https?:\/\//.test(f.url)) return t('Adresse de téléchargement invalide (https://…)')
   if (cur.value.needs_user && !f.username) return t('Indiquez un identifiant')
   if (cur.value.needs_user && f.password.length < 6) return t('Mot de passe : 6 caractères minimum')
+  if (mem.value.available_mb && f.memory_mb > mem.value.available_mb) return t('Pas assez de mémoire libre sur le NAS : baissez la mémoire de la VM')
   return ''
 })
 function pick(tp) {
   const prevDefault = Object.values(names).includes(f.name) || !f.name
   cur.value = tp
-  Object.assign(f, { memory_mb: tp.ram, cores: tp.cores, disk_gb: tp.disk, source: tp.sources[0], image: '' })
+  // mémoire conseillée, sans dépasser ce que le NAS a de libre
+  const free = mem.value.available_mb ? Math.floor((mem.value.available_mb - 512) / 512) * 512 : tp.ram
+  Object.assign(f, { memory_mb: Math.max(tp.min_ram, Math.min(tp.ram, free)), cores: tp.cores, disk_gb: tp.disk, source: tp.sources[0], image: '' })
   if (prevDefault) f.name = names[tp.id]
   f.edition = tp.id === 'mint' ? 'cinnamon' : tp.os === 'windows' ? `${tp.label} Pro` : ''
   if (f.source === 'iso') { const w = files.value.find((x) => x.kind === 'iso' && (tp.os !== 'windows' || x.name.toLowerCase().includes('win'))); if (w) f.image = w.path }
@@ -115,6 +121,7 @@ async function go() {
   } catch (e) { toastError(e) } finally { busy.value = false }
 }
 onMounted(async () => {
+  api.get('/system/memory').then((m) => (mem.value = m)).catch(() => {})
   try {
     const r = await api.get('/vms/templates')
     list.value = r.templates

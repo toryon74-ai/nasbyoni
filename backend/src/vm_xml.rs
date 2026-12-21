@@ -247,7 +247,9 @@ impl VmConfig {
             || self.cdroms.iter().any(|c| c.boot_order.is_some())
             || self.nics.iter().any(|n| n.boot_order.is_some());
         let mut x = String::new();
-        x += &format!("<domain type='kvm'>\n  <name>{}</name>\n  <uuid>{}</uuid>\n", esc(&self.name), esc(&self.uuid));
+        // sans /dev/kvm (NAS lui-même dans une VM sans virtualisation imbriquée) : émulation, plus lente mais qui marche
+        let kvm = std::path::Path::new("/dev/kvm").exists();
+        x += &format!("<domain type='{}'>\n  <name>{}</name>\n  <uuid>{}</uuid>\n", if kvm { "kvm" } else { "qemu" }, esc(&self.name), esc(&self.uuid));
         x += &format!("  <description>{}</description>\n", esc(&self.description));
         x += &format!(
             "  <metadata><nasbyoni:vm xmlns:nasbyoni='https://nasbyoni/vm'><nasbyoni:os>{}</nasbyoni:os></nasbyoni:vm></metadata>\n",
@@ -291,7 +293,7 @@ impl VmConfig {
         if self.secure_boot {
             x += "    <smm state='on'/>\n";
         }
-        if self.hyperv || self.os_type == "windows" {
+        if kvm && (self.hyperv || self.os_type == "windows") {
             x += "    <hyperv mode='custom'>\n      <relaxed state='on'/>\n      <vapic state='on'/>\n      <spinlocks state='on' retries='8191'/>\n      <vpindex state='on'/>\n      <synic state='on'/>\n      <stimer state='on'/>\n      <frequencies state='on'/>\n    </hyperv>\n";
         }
         if !self.pci.is_empty() {
@@ -300,7 +302,10 @@ impl VmConfig {
         x += "    <vmport state='off'/>\n  </features>\n";
 
         // --- cpu
-        let mode = match self.cpu_mode.as_str() { "host-model" => "host-model", "qemu64" => "custom", _ => "host-passthrough" };
+        let mut mode = match self.cpu_mode.as_str() { "host-model" => "host-model", "qemu64" => "custom", _ => "host-passthrough" };
+        if !kvm {
+            mode = "maximum"; // host-passthrough n'existe qu'avec KVM
+        }
         if mode == "custom" {
             x += "  <cpu mode='custom' match='exact' check='none'>\n    <model fallback='forbid'>qemu64</model>\n";
         } else {
@@ -318,7 +323,7 @@ impl VmConfig {
         // --- clock
         let clock = if self.clock == "localtime" || (self.os_type == "windows" && self.clock != "utc") { "localtime" } else { "utc" };
         x += &format!("  <clock offset='{clock}'>\n    <timer name='rtc' tickpolicy='catchup'/>\n    <timer name='pit' tickpolicy='delay'/>\n    <timer name='hpet' present='no'/>\n");
-        if self.os_type == "windows" {
+        if kvm && self.os_type == "windows" {
             x += "    <timer name='hypervclock' present='yes'/>\n";
         }
         x += &format!("  </clock>\n  <on_poweroff>destroy</on_poweroff>\n  <on_reboot>restart</on_reboot>\n  <on_crash>{}</on_crash>\n",

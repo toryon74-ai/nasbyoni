@@ -517,6 +517,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/system/info", get(info))
         .route("/system/stats", get(stats))
+        .route("/system/memory", get(memory))
         .route("/system/power", post(power))
         .route("/system/hostname", put(put_hostname))
         .route("/system/timezone", put(put_timezone))
@@ -524,4 +525,9 @@ pub fn routes() -> Router<AppState> {
         .route("/system/logs", get(logs))
         .route("/system/services", get(services).post(service_action))
         .route("/system/settings", get(get_settings).put(put_settings))
+}
+
+async fn memory(_u: crate::auth::AuthUser) -> axum::Json<serde_json::Value> {
+    let (total, avail) = crate::vm::host_memory_mb();
+    axum::Json(serde_json::json!({ "total_mb": total, "available_mb": avail }))
 }

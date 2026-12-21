@@ -120,6 +120,7 @@ async fn main() -> anyhow::Result<()> {
     images::reset(&state);
     notify::spawn(state.clone());
     trash::spawn(state.clone());
+    appstore::spawn(state.clone());
     appsnap::spawn(state.clone());
 
     // Passerelle des applications (origine séparée, port 8090)

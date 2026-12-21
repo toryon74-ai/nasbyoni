@@ -176,6 +176,7 @@ async fn deploy(_a: AdminUser, State(st): State<AppState>, Json(mut d): Json<Dep
     if d.cores == 0 { d.cores = t.cores; }
     if d.disk_gb == 0 { d.disk_gb = t.disk; }
     if d.memory_mb < t.min_ram { return Err(ApiError::bad(format!("{} Mo de RAM minimum pour {}", t.min_ram, t.label))); }
+    crate::vm::check_memory(&t.label, d.memory_mb)?;
     if d.disk_gb < t.min_disk { return Err(ApiError::bad(format!("{} Go de disque minimum pour {}", t.min_disk, t.label))); }
     if t.needs_user {
         if t.os == "windows" {
@@ -927,5 +928,11 @@ mod tests {
         c.normalize();
         let xml = c.to_xml();
         assert!(xml.contains("<on_crash>restart</on_crash>") && xml.contains("i6300esb"));
+        // configuration Windows 11 telle que créée en 1 clic (pour vérification avec virsh)
+        let mut w: VmConfig = serde_json::from_value(json!({ "name": "win-test", "os_type": "windows", "memory_mb": 2048, "cores": 2, "sockets": 1, "threads": 1,
+            "firmware": "uefi", "secure_boot": true, "tpm": true, "video": "qxl", "clock": "localtime", "hyperv": true, "display": "vnc" })).unwrap();
+        w.disks = vec![VmDisk { path: "/DATA/VMs/win-test/disk0.qcow2".into(), size_gb: 20, bus: "sata".into(), ..serde_json::from_value(json!({})).unwrap() }];
+        w.normalize();
+        std::fs::write("/tmp/win-test.xml", w.to_xml()).unwrap();
     }
 }

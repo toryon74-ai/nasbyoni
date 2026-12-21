@@ -345,6 +345,9 @@ async fn action(_a: AdminUser, Path(name): Path<String>, Json(a): Json<Action>) 
         "save" => "managedsave",
         _ => return Err(ApiError::bad("action inconnue")),
     };
+    if cmdname == "start" {
+        check_memory(&name, vm_memory_mb(&name).await)?;
+    }
     virsh(&[cmdname, &name]).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -943,4 +946,30 @@ pub async fn vnc_port(name: &str) -> anyhow::Result<u16> {
     let d = out.trim().rsplit(':').next().unwrap_or("0");
     let n: u16 = d.parse().unwrap_or(0);
     Ok(5900 + n)
+}
+
+/// Mémoire du NAS en Mo : (totale, disponible maintenant).
+pub fn host_memory_mb() -> (u64, u64) {
+    let t = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let get = |k: &str| t.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) / 1024;
+    (get("MemTotal:"), get("MemAvailable:"))
+}
+
+/// Refuse clairement une VM qui demande plus de mémoire que le NAS n'en a de libre.
+pub fn check_memory(name: &str, mb: u64) -> ApiResult<()> {
+    let (total, avail) = host_memory_mb();
+    if total == 0 || mb <= avail {
+        return Ok(());
+    }
+    let go = |m: u64| format!("{:.1}", m as f64 / 1024.0);
+    Err(ApiError::bad(format!(
+        "pas assez de mémoire pour {name} : la VM demande {} Go mais le NAS n'a que {} Go libres (sur {} Go). Réduisez la mémoire de la VM ou arrêtez d'autres VM/applis.",
+        go(mb), go(avail), go(total)
+    )))
+}
+
+/// Mémoire configurée d'une VM (Mo), lue dans libvirt.
+pub async fn vm_memory_mb(name: &str) -> u64 {
+    let out = virsh(&["dominfo", name]).await.unwrap_or_default();
+    out.lines().find(|l| l.starts_with("Max memory")).and_then(|l| l.split_whitespace().nth(2)).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) / 1024
 }
