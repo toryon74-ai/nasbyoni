@@ -1,0 +1,13 @@
+[Unit]
+Description=nasbyoni — vérification du réseau (répare si aucune adresse IP)
+ConditionKernelCommandLine=!nasbyoni.installer=1
+After=NetworkManager.service nasbyoni-firstboot.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nasbyoni/nasbyoni-netcheck
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

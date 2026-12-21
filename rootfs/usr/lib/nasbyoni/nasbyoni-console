@@ -41,12 +41,9 @@ while true; do
   draw
   read -r -s -n1 -t 15 k || continue
   case "$k" in
-    1) clear; echo "Réinitialisation du réseau en DHCP…"
-       for c in $(nmcli -t -f UUID,TYPE con show | awk -F: '$2=="bridge"||$2=="802-3-ethernet"{print $1}'); do
-         nmcli con mod "$c" ipv4.method auto ipv4.addresses "" ipv4.gateway "" ipv4.dns "" 2>/dev/null
-         nmcli con up "$c" >/dev/null 2>&1 &
-       done
-       sleep 6 ;;
+    1) clear; echo "Réinitialisation du réseau en DHCP (sans pont)…"
+       /usr/lib/nasbyoni/nasbyoni-netcheck --force
+       sleep 2 ;;
     2) clear; read -r -p "Réinitialiser le mot de passe du premier administrateur ? (o/N) " a
        if [ "$a" = "o" ] || [ "$a" = "O" ]; then
          out=$(/usr/lib/nasbyoni/nasbyoni-api --reset-admin 2>/dev/null | tail -n1)

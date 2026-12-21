@@ -1,0 +1,62 @@
+#!/bin/bash
+# Filet de sécurité réseau : si le NAS n'a aucune adresse IPv4 après le démarrage,
+# on répare tout seul.
+#  1. le pont br0 reprend l'adresse MAC de la carte (certains hyperviseurs et box
+#     n'acceptent que la MAC d'origine : VM ZimaOS/Proxmox en macvtap, Wi-Fi…) ;
+#  2. sinon, on retire le pont et chaque carte filaire passe en DHCP simple.
+# « --force » (console, option 1) fait directement l'étape 2.
+set -u
+LOG=/DATA/.system/network.log
+mkdir -p /DATA/.system
+log() { echo "$(date '+%F %T') $*" | tee -a "$LOG"; }
+
+has_ip() {
+  ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|veth|virbr|vnet|br-|tailscale|zt)/' | grep -q inet
+}
+wait_ip() { for _ in $(seq 1 "$1"); do has_ip && return 0; sleep 1; done; return 1; }
+
+nics() {
+  for i in /sys/class/net/*; do
+    n=$(basename "$i")
+    [ -e "$i/device" ] || continue
+    [ -d "$i/wireless" ] && continue
+    case "$n" in lo|docker*|veth*|virbr*|vnet*|br*|tap*) continue ;; esac
+    echo "$n"
+  done
+}
+
+plain_dhcp() {
+  log "passage en DHCP simple sur chaque carte filaire (sans pont)"
+  for c in $(nmcli -t -f UUID,TYPE con show | awk -F: '$2=="bridge"||$2=="802-3-ethernet"{print $1}'); do
+    nmcli con delete "$c" >/dev/null 2>&1
+  done
+  for n in $(nics); do
+    nmcli con add type ethernet ifname "$n" con-name "lan-$n" ipv4.method auto ipv6.method auto \
+      connection.autoconnect yes >/dev/null 2>&1 && nmcli con up "lan-$n" >/dev/null 2>&1 &
+  done
+  wait
+}
+
+if [ "${1:-}" = "--force" ]; then
+  plain_dhcp
+  wait_ip 40 && log "adresse obtenue : $(hostname -I)" || log "toujours aucune adresse : vérifiez le câble / le réseau de la VM"
+  exit 0
+fi
+
+wait_ip 75 && exit 0
+log "aucune adresse IPv4 après 75 s"
+nmcli -t -f DEVICE,TYPE,STATE dev >>"$LOG" 2>&1
+
+if nmcli -t -f NAME con show | grep -qx br0; then
+  slave=$(nmcli -t -f NAME,TYPE con show | awk -F: '$1 ~ /^br0-/{sub(/^br0-/,"",$1); print $1; exit}')
+  if [ -n "$slave" ] && [ -e "/sys/class/net/$slave/address" ]; then
+    mac=$(cat "/sys/class/net/$slave/address")
+    log "le pont br0 prend la MAC de $slave ($mac)"
+    nmcli con mod br0 bridge.mac-address "$mac" >/dev/null 2>&1
+    nmcli con up br0 >/dev/null 2>&1
+    wait_ip 40 && { log "adresse obtenue : $(hostname -I)"; exit 0; }
+  fi
+fi
+plain_dhcp
+wait_ip 40 && log "adresse obtenue : $(hostname -I)" || log "toujours aucune adresse : vérifiez le câble / le réseau de la VM"
+exit 0

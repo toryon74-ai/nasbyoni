@@ -20,7 +20,9 @@ done
 if [ -n "$NIC" ] && ! nmcli -t -f NAME con show | grep -qx br0; then
   log "création du pont br0 sur $NIC"
   nmcli -t -f UUID,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1}' | xargs -r -n1 nmcli con delete >/dev/null 2>&1
-  nmcli con add type bridge ifname br0 con-name br0 bridge.stp no ipv4.method auto ipv6.method auto connection.autoconnect yes
+  # le pont garde la MAC de la carte : une VM (macvtap) ou une box ne répond qu'à celle-ci
+  nmcli con add type bridge ifname br0 con-name br0 bridge.stp no bridge.forward-delay 2 \
+    bridge.mac-address "$(cat /sys/class/net/$NIC/address)" ipv4.method auto ipv6.method auto connection.autoconnect yes
   nmcli con add type bridge-slave ifname "$NIC" master br0 con-name "br0-$NIC" connection.autoconnect yes
   nmcli con up br0 || true
 fi
