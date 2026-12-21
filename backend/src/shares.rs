@@ -193,7 +193,14 @@ pub async fn apply(st: &AppState) -> anyhow::Result<()> {
     std::fs::write("/etc/samba/smb.conf", smb_conf(st, &shares))?;
     let any_smb = shares.iter().any(|s| s.smb);
     if any_smb {
-        let _ = cmd::run("systemctl", &["enable", "--now", "smbd", "nmbd", "wsdd", "wsdd2"]).await;
+        // un par un : un service absent (wsdd n'existe plus sous Debian 13) ne doit pas bloquer les autres
+        for unit in ["smbd", "nmbd", "wsdd2", "wsdd"] {
+            if std::path::Path::new(&format!("/lib/systemd/system/{unit}.service")).exists()
+                || std::path::Path::new(&format!("/usr/lib/systemd/system/{unit}.service")).exists()
+            {
+                let _ = cmd::run("systemctl", &["enable", "--now", unit]).await;
+            }
+        }
         let _ = cmd::run("smbcontrol", &["all", "reload-config"]).await;
     }
     // Annonce Time Machine / SMB via Avahi

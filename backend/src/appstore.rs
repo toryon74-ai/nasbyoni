@@ -294,14 +294,16 @@ async fn del_source(_a: AdminUser, State(st): State<AppState>, Path(id): Path<i6
     Ok(Json(json!({ "ok": true })))
 }
 
-fn refresh_one(st: &AppState, id: i64, url: String, kind: String) -> Option<String> {
-    if kind != "zip" {
-        return None;
+/// Télécharge et décompresse un catalogue en ligne (zip). Un seul téléchargement à la fois par source.
+async fn download_catalog(dir: std::path::PathBuf, url: String) -> anyhow::Result<String> {
+    static BUSY: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::OnceLock::new();
+    let key = dir.display().to_string();
+    if !BUSY.get_or_init(Default::default).lock().unwrap().insert(key.clone()) {
+        return Ok("Catalogue déjà en cours de mise à jour".into());
     }
-    let dir = store_dir(st, id);
-    Some(st.jobs.spawn("store", "Mise à jour du catalogue d'applications", move |_j, _jid| async move {
+    let r = async {
         let tmp = format!("{}.zip", dir.display());
-        cmd::run("curl", &["-fsSL", "--max-time", "300", "-o", &tmp, &url]).await?;
+        cmd::run("curl", &["-fsSL", "--retry", "2", "--max-time", "300", "-o", &tmp, &url]).await?;
         let new_dir = format!("{}.new", dir.display());
         let _ = std::fs::remove_dir_all(&new_dir);
         std::fs::create_dir_all(&new_dir)?;
@@ -309,8 +311,19 @@ fn refresh_one(st: &AppState, id: i64, url: String, kind: String) -> Option<Stri
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::rename(&new_dir, &dir)?;
         let _ = std::fs::remove_file(&tmp);
-        Ok("Catalogue à jour".into())
-    }))
+        anyhow::Ok("Catalogue à jour".to_string())
+    }
+    .await;
+    BUSY.get().unwrap().lock().unwrap().remove(&key);
+    r
+}
+
+fn refresh_one(st: &AppState, id: i64, url: String, kind: String) -> Option<String> {
+    if kind != "zip" {
+        return None;
+    }
+    let dir = store_dir(st, id);
+    Some(st.jobs.spawn("store", "Mise à jour du catalogue d'applications", move |_j, _jid| download_catalog(dir, url)))
 }
 
 /// Au démarrage puis chaque jour : télécharge les catalogues en ligne jamais reçus ou vieux d'un jour.
@@ -322,8 +335,11 @@ pub fn spawn(st: AppState) {
                 let dir = store_dir(&st, id);
                 let old = std::fs::metadata(&dir).and_then(|m| m.modified()).ok()
                     .and_then(|t| t.elapsed().ok()).map(|e| e.as_secs() > 86400).unwrap_or(true);
-                if old {
-                    refresh_one(&st, id, url, kind);
+                // en arrière-plan et sans tâche visible : pas d'alerte rouge si Internet n'est pas encore là
+                if old && kind == "zip" {
+                    if let Err(e) = download_catalog(store_dir(&st, id), url).await {
+                        tracing::info!("catalogue {id} : pas encore téléchargé ({e})");
+                    }
                 }
             }
             tokio::time::sleep(std::time::Duration::from_secs(3600 * 6)).await;
