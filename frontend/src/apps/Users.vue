@@ -23,7 +23,7 @@
     </div>
     <Modal v-if="dlg" :title="t('Nouvel utilisateur')" @close="dlg = null">
       <div class="form">
-        <div class="field"><label>{{ t("Nom d'utilisateur") }}</label><input class="input" v-model.trim="dlg.username" /></div>
+        <div class="field"><label>{{ t("Nom d'utilisateur") }}</label><input class="input" :value="dlg.username" @input="dlg.username = $event.target.value.toLowerCase().replace(/\s/g, '')" autocapitalize="none" spellcheck="false" /></div>
         <div class="field"><label>{{ t('Mot de passe') }}</label><input class="input" type="password" v-model="dlg.password" autocomplete="new-password" /></div>
         <div class="field"><label>{{ t('Rôle') }}</label><select class="select" v-model="dlg.role"><option value="user">{{ t('Utilisateur') }}</option><option value="admin">{{ t('Administrateur') }}</option><option value="readonly">{{ t('Lecture seule') }}</option></select></div>
       </div>

@@ -19,7 +19,7 @@
         <h3>{{ t('Un compte pour tous les jours') }}</h3>
         <p class="small muted">{{ t('Gardez le compte administrateur pour la gestion, et utilisez un compte normal pour vos fichiers (ordinateurs, téléphone, SMB). Laissez vide pour ne pas en créer.') }}</p>
         <div class="form cols-2">
-          <div class="field"><label>{{ t("Nom d'utilisateur") }}</label><input class="input" v-model.trim="u.username" autocomplete="off" placeholder="marie" /></div>
+          <div class="field"><label>{{ t("Nom d'utilisateur") }}</label><input class="input" :value="u.username" @input="u.username = $event.target.value.toLowerCase().replace(/\s/g, '')" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="marie" /></div>
           <div class="field"><label>{{ t('Mot de passe') }}</label><input class="input" type="password" v-model="u.password" autocomplete="new-password" /></div>
         </div>
         <div v-if="madeUser" class="notice ok small">{{ t('Compte « {u} » créé.', { u: madeUser }) }}</div>

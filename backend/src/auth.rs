@@ -245,7 +245,9 @@ struct SetupReq {
     timezone: Option<String>,
 }
 
-async fn do_setup(State(st): State<AppState>, Json(r): Json<SetupReq>) -> ApiResult<impl axum::response::IntoResponse> {
+async fn do_setup(State(st): State<AppState>, Json(mut r): Json<SetupReq>) -> ApiResult<impl axum::response::IntoResponse> {
+    // les noms de compte servent aussi pour SMB/FTP : toujours en minuscules
+    r.username = r.username.trim().to_lowercase();
     validate_username(&r.username)?;
     validate_password(&r.password)?;
     let lang = r.lang.clone().unwrap_or_else(|| "fr".into());
@@ -350,7 +352,8 @@ async fn login(
     res.map(|r| r.into_response())
 }
 
-async fn login_inner(st: &AppState, r: LoginReq) -> ApiResult<axum::response::Response> {
+async fn login_inner(st: &AppState, mut r: LoginReq) -> ApiResult<axum::response::Response> {
+    r.username = r.username.trim().to_lowercase();
     use axum::response::IntoResponse;
     let st = st.clone();
     let row: Option<(i64, String, i64, Option<String>)> = st
@@ -591,7 +594,8 @@ fn valid_role(r: &str) -> ApiResult<()> {
     }
 }
 
-async fn create_user(_a: AdminUser, State(st): State<AppState>, Json(n): Json<NewUser>) -> ApiResult<Json<Value>> {
+async fn create_user(_a: AdminUser, State(st): State<AppState>, Json(mut n): Json<NewUser>) -> ApiResult<Json<Value>> {
+    n.username = n.username.trim().to_lowercase();
     validate_username(&n.username)?;
     validate_password(&n.password)?;
     valid_role(&n.role)?;

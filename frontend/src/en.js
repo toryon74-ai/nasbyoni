@@ -1485,5 +1485,6 @@ export default {
  "Éteindre la VM pour le transfert": "Shut down the VM for the transfer",
  "Être prévenu": "Get alerted",
  "à droite": "on the right",
- "à gauche": "on the left"
+ "à gauche": "on the left",
+ "Nom d'utilisateur : lettres sans accent, chiffres, - et _, commence par une lettre (les majuscules sont mises en minuscules)": "Username: unaccented letters, digits, - and _, starts with a letter (capitals are made lowercase)"
 }

@@ -26,7 +26,7 @@
 
       <div v-if="step === 1" class="form">
         <div class="notice info"><ShieldCheck :size="18" />{{ t('Ce compte administrateur gère tout le NAS. Il sert aussi pour les partages SMB/FTP.') }}</div>
-        <div class="field"><label>{{ t("Nom d'utilisateur") }}</label><input class="input" v-model.trim="form.username" autocomplete="username" placeholder="admin" /></div>
+        <div class="field"><label>{{ t("Nom d'utilisateur") }}</label><input class="input" :value="form.username" @input="form.username = $event.target.value.toLowerCase().replace(/\s/g, '')" autocapitalize="none" spellcheck="false" autocomplete="username" placeholder="admin" /></div>
         <div class="field"><label>{{ t('Mot de passe') }}</label><input class="input" type="password" v-model="form.password" autocomplete="new-password" /></div>
         <div class="field"><label>{{ t('Confirmer le mot de passe') }}</label><input class="input" type="password" v-model="form.password2" autocomplete="new-password" /></div>
       </div>
@@ -78,7 +78,7 @@ function pickLang(l) { form.lang = l; setLang(l) }
 async function next() {
   error.value = ''
   if (step.value === 1) {
-    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(form.username)) return (error.value = t("Nom d'utilisateur : minuscules, chiffres, - et _, commence par une lettre"))
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(form.username)) return (error.value = t("Nom d'utilisateur : lettres sans accent, chiffres, - et _, commence par une lettre (les majuscules sont mises en minuscules)"))
     if (form.password.length < 8) return (error.value = t('Le mot de passe doit faire au moins 8 caractères'))
     if (form.password !== form.password2) return (error.value = t('Les mots de passe ne correspondent pas'))
   }
