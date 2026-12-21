@@ -76,6 +76,7 @@
                 <span class="ini">{{ a.title[0] }}</span>
                 <img v-if="a.icon" :src="a.icon" alt="" @error="(e) => (e.target.style.display = 'none')" />
                 <span class="status" :class="a.status"></span>
+                <span v-if="updates[a.id]?.available && isAdmin" class="upd-badge" :title="t('Mise à jour disponible')"><ArrowUp :size="11" /></span>
               </div>
               <span v-if="isAdmin && !editing" class="more" role="button" :title="t('Options')" @click.stop="showCtx($event, a)"><MoreHorizontal :size="16" /></span>
               <span v-if="store.desk.labels" class="tname">{{ a.title }}</span>
@@ -128,7 +129,7 @@
         <button v-if="ctx.app.status !== 'running'" class="item" @click="appAction(ctx.app, 'start')"><Play :size="15" />{{ t('Démarrer') }}</button>
         <button v-else class="item" @click="appAction(ctx.app, 'stop')"><Square :size="15" />{{ t('Arrêter') }}</button>
         <button class="item" @click="appAction(ctx.app, 'restart')"><RotateCcw :size="15" />{{ t('Redémarrer') }}</button>
-        <button class="item" @click="appAction(ctx.app, 'update')"><Download :size="15" />{{ t('Mettre à jour') }}</button>
+        <button class="item" :class="{ hl: updates[ctx.app.id]?.available }" @click="appAction(ctx.app, 'update')"><Download :size="15" />{{ updates[ctx.app.id]?.available ? t('Mettre à jour (nouvelle version)') : t('Mettre à jour') }}</button>
         <div class="sep"></div>
         <button class="item" @click="open(innerApps.appSettings, { key: 'app:' + ctx.app.id, app: ctx.app.id, title: t('Réglages — {n}', { n: ctx.app.title }) })"><SlidersHorizontal :size="15" />{{ t('Réglages (variables, dossiers, ports…)') }}</button>
         <button class="item" @click="open(innerApps.appBackups, { key: 'bk:' + ctx.app.id, app: ctx.app.id, title: t('Sauvegardes et versions — {n}', { n: ctx.app.title }) })"><History :size="15" />{{ t('Sauvegardes, versions et mise à jour auto') }}</button>
@@ -145,7 +146,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   Search, Bell, Settings, Languages, SunMoon, RotateCcw, Power, LogOut, Package, Plus,
   ExternalLink, Play, Square, Download, SlidersHorizontal, Trash2, AppWindow, ArrowUpCircle,
-  MoreHorizontal, Container, History, Move, Eye, EyeOff, Palette,
+  MoreHorizontal, Container, History, Move, Eye, EyeOff, Palette, ArrowUp,
 } from 'lucide-vue-next'
 import { store, openApp, focus, logout, toast, toastError, startJobsPolling, openContainerApp, saveDesk } from '../store'
 import { api, appUrl } from '../api'
@@ -165,6 +166,7 @@ const running = computed(() => store.jobs.filter((j) => j.status === 'running').
 
 const visibleSystem = computed(() => systemApps.filter((a) => !a.admin || isAdmin.value))
 const q = computed(() => query.value.trim().toLowerCase())
+const updates = ref({})
 const editing = ref(false)
 const deskMenu = ref(null)
 const dragKey = ref(null)
@@ -210,6 +212,8 @@ function searchFiles() {
 }
 function openInstalled(a) {
   ctx.value = null
+  // comme ZimaOS : au choix dans une fenêtre du bureau ou dans un nouvel onglet
+  if (store.desk.openMode === 'tab') return openTab(a)
   openContainerApp(a.id, a.title, a.icon, a.index_path || '/')
 }
 function openTab(a) {
@@ -248,6 +252,7 @@ async function power(action) {
 
 async function loadInstalled() {
   try { installed.value = await api.get('/apps') } catch { /* Docker pas encore prêt */ }
+  if (isAdmin.value) api.get('/apps/updates').then((u) => (updates.value = u)).catch(() => {})
 }
 let timer
 const onJob = (e) => { if (['app', 'store'].includes(e.detail.kind)) loadInstalled() }
@@ -321,6 +326,8 @@ onUnmounted(() => {
 .plus { background: rgba(255,255,255,.1); border: 1.5px dashed rgba(255,255,255,.35); box-shadow: none; }
 .status { position: absolute; right: 4px; bottom: 4px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid rgba(0,0,0,.4); background: var(--faint); }
 .status.running { background: var(--ok); }
+.upd-badge { position: absolute; left: -4px; top: -4px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #fff; border: 2px solid rgba(0,0,0,.35); box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.item.hl { color: var(--accent); font-weight: 600; }
 .status.partial { background: var(--warn); }
 .status.stopped { background: var(--danger); }
 

@@ -267,6 +267,7 @@ pub async fn safe_update(st: &AppState, app: &str, reason: &str) -> anyhow::Resu
         }
     }
     if !changed && !before.is_empty() {
+        crate::appupdates::clear(st, app);
         return Ok(format!("{app} est déjà à jour"));
     }
     let snap = take(st, app, "update", reason, None).await?;
@@ -277,6 +278,7 @@ pub async fn safe_update(st: &AppState, app: &str, reason: &str) -> anyhow::Resu
             // après 60 s on vérifie encore une fois que rien n'a planté
             tokio::time::sleep(std::time::Duration::from_secs(30)).await;
             if healthy(st, app).await {
+                crate::appupdates::clear(st, app);
                 return Ok(format!("{app} mise à jour"));
             }
         }

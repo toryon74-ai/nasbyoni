@@ -27,6 +27,8 @@ mod trash;
 mod appsnap;
 mod cluster;
 mod diagnostic;
+mod appupdates;
+mod weather;
 mod links;
 mod power;
 mod quota;
@@ -122,6 +124,7 @@ async fn main() -> anyhow::Result<()> {
     notify::spawn(state.clone());
     trash::spawn(state.clone());
     appstore::spawn(state.clone());
+    appupdates::spawn(state.clone());
     appsnap::spawn(state.clone());
 
     // Passerelle des applications (origine séparée, port 8090)
@@ -151,6 +154,8 @@ async fn main() -> anyhow::Result<()> {
         .merge(appsnap::routes())
         .merge(cluster::routes())
         .merge(diagnostic::routes())
+        .merge(appupdates::routes())
+        .merge(weather::routes())
         .merge(links::routes())
         .merge(update::routes())
         .merge(storage::routes())

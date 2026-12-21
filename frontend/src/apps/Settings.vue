@@ -58,6 +58,10 @@
             <div class="tabs"><button v-for="z in ['left', 'right']" :key="z" class="tab" :class="{ active: store.desk.widgetsSide === z }" @click="saveDesk({ widgetsSide: z })">{{ z === 'left' ? t('à gauche') : t('à droite') }}</button></div>
             <label class="check"><input type="checkbox" :checked="store.desk.labels" @change="saveDesk({ labels: $event.target.checked })" />{{ t('Noms sous les icônes') }}</label>
           </div>
+          <div class="row wrap small">
+            <span class="muted">{{ t('Ouvrir les applis') }}</span>
+            <div class="tabs"><button v-for="z in ['window', 'tab']" :key="z" class="tab" :class="{ active: (store.desk.openMode || 'window') === z }" @click="saveDesk({ openMode: z })">{{ z === 'window' ? t('dans une fenêtre du bureau') : t('dans un nouvel onglet') }}</button></div>
+          </div>
           <div class="tiny faint">{{ t('Pour ranger ou masquer des icônes : clic droit sur le bureau › « Personnaliser le bureau ».') }}</div>
           <div class="row wrap">
             <button class="btn sm" @click="resetLook">{{ t('Revenir à l’apparence par défaut') }}</button>
