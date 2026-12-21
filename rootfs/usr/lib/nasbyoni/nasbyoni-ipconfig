@@ -1,0 +1,108 @@
+#!/bin/bash
+# Paramètres IP du NAS : Automatique (DHCP) ou IP fixe (adresse, masque, passerelle, DNS).
+#   nasbyoni-ipconfig --save FICHIER   pose les questions et enregistre (installeur)
+#   nasbyoni-ipconfig --apply          pose les questions et applique tout de suite (écran du NAS)
+#   nasbyoni-ipconfig --apply-file F   applique un fichier enregistré (premier démarrage)
+set -u
+TITLE="nasbyoni — Paramètres IP"
+
+valid_ip() {
+  local ip=$1 IFS=.
+  [[ $ip =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+  set -- $ip
+  for o in "$@"; do [ "$o" -le 255 ] || return 1; done
+}
+# 255.255.255.0 ou 24 ou /24 → 24
+mask_to_prefix() {
+  local m=${1#/}
+  if [[ $m =~ ^[0-9]{1,2}$ ]]; then [ "$m" -ge 1 ] && [ "$m" -le 32 ] && { echo "$m"; return 0; }; return 1; fi
+  valid_ip "$m" || return 1
+  local IFS=. bits="" o
+  for o in $m; do
+    local b="" k
+    for k in 128 64 32 16 8 4 2 1; do if [ $((o & k)) -ne 0 ]; then b+=1; else b+=0; fi; done
+    bits+=$b
+  done
+  [[ $bits =~ ^1+0*$ ]] || return 1
+  local ones=${bits%%0*}; echo ${#ones}
+}
+
+ask() {  # ask "question" "valeur par défaut" → réponse (vide si Annuler)
+  whiptail --title "$TITLE" --inputbox "$1" 11 72 "$2" 3>&1 1>&2 2>&3
+}
+
+questions() {
+  MODE=$(whiptail --title "$TITLE" --nocancel --menu "\nComment le NAS obtient-il son adresse sur le réseau ?" 14 72 2 \
+    "dhcp"   "Automatique (DHCP) — conseillé" \
+    "static" "IP fixe — je saisis l'adresse, le masque, la passerelle et les DNS" 3>&1 1>&2 2>&3) || MODE=dhcp
+  [ "$MODE" = "static" ] || { MODE=dhcp; return 0; }
+  local cur_ip cur_gw
+  cur_ip=$(ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker|veth|virbr)/ {split($4,a,"/"); print a[1]; exit}')
+  cur_gw=$(ip -4 route show default 2>/dev/null | awk '{print $3; exit}')
+  while true; do
+    IP=$(ask "Adresse IP du NAS (ex. 192.168.1.50) :" "${IP:-${cur_ip:-192.168.1.50}}") || { MODE=dhcp; return 0; }
+    valid_ip "$IP" && break
+    whiptail --title "$TITLE" --msgbox "« $IP » n'est pas une adresse IP valide." 9 60
+  done
+  while true; do
+    MASK=$(ask "Masque de sous-réseau (ex. 255.255.255.0 ou 24) :" "${MASK:-255.255.255.0}") || { MODE=dhcp; return 0; }
+    PREFIX=$(mask_to_prefix "$MASK") && break
+    whiptail --title "$TITLE" --msgbox "« $MASK » n'est pas un masque valide." 9 60
+  done
+  local def_gw=${cur_gw:-$(echo "$IP" | awk -F. '{print $1"."$2"."$3".1"}')}
+  while true; do
+    GW=$(ask "Passerelle (box / routeur, ex. 192.168.1.1) :" "${GW:-$def_gw}") || { MODE=dhcp; return 0; }
+    valid_ip "$GW" && break
+    whiptail --title "$TITLE" --msgbox "« $GW » n'est pas une adresse valide." 9 60
+  done
+  while true; do
+    DNS1=$(ask "DNS principal (ex. la box $GW, ou 1.1.1.1) :" "${DNS1:-$GW}") || { MODE=dhcp; return 0; }
+    valid_ip "$DNS1" && break
+    whiptail --title "$TITLE" --msgbox "« $DNS1 » n'est pas une adresse valide." 9 60
+  done
+  while true; do
+    DNS2=$(ask "DNS secondaire (facultatif, ex. 1.1.1.1 — laissez vide pour aucun) :" "${DNS2:-1.1.1.1}") || DNS2=""
+    [ -z "$DNS2" ] || valid_ip "$DNS2" && break
+    whiptail --title "$TITLE" --msgbox "« $DNS2 » n'est pas une adresse valide." 9 60
+  done
+  whiptail --title "$TITLE" --yes-button "Valider" --no-button "Recommencer" --yesno \
+"\nIP fixe :\n\n   Adresse      $IP/$PREFIX\n   Passerelle   $GW\n   DNS          $DNS1 ${DNS2}\n" 15 60 || questions
+}
+
+save() {
+  {
+    echo "MODE=$MODE"
+    if [ "$MODE" = "static" ]; then echo "IP=$IP"; echo "PREFIX=$PREFIX"; echo "GW=$GW"; echo "DNS1=$DNS1"; echo "DNS2=${DNS2:-}"; fi
+  } >"$1"
+}
+
+# connexion principale : le pont br0, sinon la première connexion filaire
+main_con() {
+  nmcli -t -f NAME con show | grep -qx br0 && { echo br0; return; }
+  nmcli -t -f NAME,TYPE con show | awk -F: '$2=="802-3-ethernet"{print $1; exit}'
+}
+
+apply_file() {
+  # shellcheck disable=SC1090
+  . "$1"
+  local c; c=$(main_con)
+  [ -n "$c" ] || { echo "aucune connexion réseau à régler"; return 1; }
+  if [ "${MODE:-dhcp}" = "static" ]; then
+    nmcli con mod "$c" ipv4.method manual ipv4.addresses "$IP/$PREFIX" ipv4.gateway "$GW" \
+      ipv4.dns "$DNS1${DNS2:+ $DNS2}" ipv4.ignore-auto-dns yes
+  else
+    nmcli con mod "$c" ipv4.method auto ipv4.addresses "" ipv4.gateway "" ipv4.dns "" ipv4.ignore-auto-dns no
+  fi
+  nmcli con up "$c" >/dev/null 2>&1
+}
+
+case "${1:-}" in
+  --save) questions; save "$2" ;;
+  --apply-file) apply_file "$2" ;;
+  --apply)
+    questions; save /etc/nasbyoni/network.conf 2>/dev/null || { mkdir -p /etc/nasbyoni; save /etc/nasbyoni/network.conf; }
+    clear; echo "Application des paramètres IP…"
+    apply_file /etc/nasbyoni/network.conf
+    sleep 5; echo; echo "Adresse(s) du NAS : $(hostname -I)"; sleep 3 ;;
+  *) echo "usage : $0 --save FICHIER | --apply | --apply-file FICHIER"; exit 1 ;;
+esac

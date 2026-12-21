@@ -27,6 +27,12 @@ if [ -n "$NIC" ] && ! nmcli -t -f NAME con show | grep -qx br0; then
   nmcli con up br0 || true
 fi
 
+# IP fixe choisie à l'installation
+if [ -s /etc/nasbyoni/network.conf ] && grep -q '^MODE=static' /etc/nasbyoni/network.conf; then
+  log "IP fixe choisie à l'installation"
+  /usr/lib/nasbyoni/nasbyoni-ipconfig --apply-file /etc/nasbyoni/network.conf || true
+fi
+
 # les autres cartes filaires : chacune reçoit sa propre connexion DHCP (le NAS répond sur toutes).
 # Elles se règlent ensuite dans Réseau (IP fixe, agrégat, pont dédié aux VM…).
 for i in /sys/class/net/*; do

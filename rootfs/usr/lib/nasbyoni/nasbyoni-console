@@ -35,6 +35,7 @@ draw() {
   echo "      ${D}[1] Réinitialiser le réseau (DHCP)   [2] Réinitialiser le mot de passe admin${R}"
   echo "      ${D}[3] Console de dépannage             [4] Redémarrer      [5] Éteindre${R}"
   echo "      ${D}[6] Couper le pare-feu jusqu'au prochain redémarrage (dépannage)${R}"
+  echo "      ${D}[7] Paramètres IP (DHCP ou IP fixe : adresse, masque, passerelle, DNS)${R}"
 }
 
 while true; do
@@ -54,6 +55,7 @@ while true; do
     3) clear; echo "Console root de dépannage — tapez « exit » pour revenir."; /bin/bash -l ;;
     6) clear; read -r -p "Couper le pare-feu ? Tous les ports des apps seront joignables sans connexion. (o/N) " a
        if [ "$a" = "o" ] || [ "$a" = "O" ]; then nft delete table inet nasbyoni 2>/dev/null; echo "Pare-feu coupé. Il revient au prochain redémarrage ou modification dans l'interface."; sleep 4; fi ;;
+    7) /usr/lib/nasbyoni/nasbyoni-ipconfig --apply ;;
     4) clear; echo "Redémarrage…"; systemctl reboot; sleep 30 ;;
     5) clear; echo "Extinction…"; systemctl poweroff; sleep 30 ;;
   esac

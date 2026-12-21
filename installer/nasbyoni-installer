@@ -90,6 +90,10 @@ if ! whiptail --title "$TITLE — ATTENTION" --defaultno --yes-button "Oui" --no
   clear; echo "Installation annulée, redémarrage…"; sleep 2; reboot; exit 0
 fi
 
+# ------------------------------------------------------------------ écran 4 : paramètres IP
+rm -f /tmp/nb-net.conf
+/usr/lib/nasbyoni/nasbyoni-ipconfig --save /tmp/nb-net.conf
+
 # ------------------------------------------------------------------ installation
 : >"$LOG"; rm -f /tmp/nb-fail
 install_system() {
@@ -137,6 +141,8 @@ UUID=$ESP_UUID  /boot/efi  vfat  umask=0077,nofail  0 1
 LABEL=NBYONI-DATA  /DATA  ext4  defaults,noatime  0 2
 EOF
   echo "nasbyoni" >"$T/etc/hostname"
+  mkdir -p "$T/etc/nasbyoni"
+  [ -s /tmp/nb-net.conf ] && cp /tmp/nb-net.conf "$T/etc/nasbyoni/network.conf"
   printf '127.0.0.1\tlocalhost\n127.0.1.1\tnasbyoni\n::1\tlocalhost ip6-localhost ip6-loopback\n' >"$T/etc/hosts"
   rm -f "$T/etc/machine-id" "$T/var/lib/dbus/machine-id"; : >"$T/etc/machine-id"
   rm -f "$T"/etc/ssh/ssh_host_*
