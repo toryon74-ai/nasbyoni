@@ -77,7 +77,7 @@ pub async fn list_disks(st: &AppState) -> anyhow::Result<Vec<Disk>> {
             continue;
         }
         let name = d["name"].as_str().unwrap_or("").to_string();
-        if name.starts_with("loop") || name.starts_with("zram") || name.starts_with("sr") || name.starts_with("ram") {
+        if name.starts_with("loop") || name.starts_with("zram") || name.starts_with("sr") || name.starts_with("ram") || name.starts_with("fd") {
             continue;
         }
         let path = d["path"].as_str().unwrap_or("").to_string();

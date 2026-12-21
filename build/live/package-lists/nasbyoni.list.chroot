@@ -80,6 +80,7 @@ iptables
 nftables
 # ---- conteneurs
 docker.io
+docker-cli
 docker-compose
 # ---- virtualisation
 qemu-system-x86

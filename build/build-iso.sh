@@ -154,7 +154,12 @@ for f in /live/vmlinuz /live/initrd.img /live/filesystem.squashfs /boot/grub/gru
 done
 xorriso -osirrox on -indev "$ISO" -extract /boot/grub/grub.cfg "$WORK/grub-check.cfg" 2>/dev/null
 grep -q "nasbyoni.installer=1" "$WORK/grub-check.cfg" || { echo "échec : le menu GRUB nasbyoni n'est pas dans l'ISO"; cat "$WORK/grub-check.cfg"; exit 1; }
-say "ISO vérifiée : noyau, initrd, système et menu présents"
+# programmes indispensables dans le système
+unsquashfs -l "$WORK/binary/live/filesystem.squashfs" > "$WORK/sq-list.txt"
+for b in usr/bin/docker usr/libexec/docker/cli-plugins/docker-compose usr/bin/virsh usr/sbin/sshd usr/bin/whiptail usr/sbin/smbd usr/bin/rclone; do
+  grep -q "squashfs-root/$b\$" "$WORK/sq-list.txt" || { echo "échec : /$b absent du système"; exit 1; }
+done
+say "ISO vérifiée : noyau, initrd, système, menu et programmes présents"
 
 OUT_ISO="$DIST/nasbyoni-$VERSION-amd64.iso"
 OUT_SQ="$DIST/nasbyoni-$VERSION-rootfs.squashfs"
