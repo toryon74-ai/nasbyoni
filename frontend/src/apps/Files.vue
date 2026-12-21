@@ -2,9 +2,14 @@
   <div class="app" @dragover.prevent="drag = true" @dragleave.self="drag = false" @drop.prevent="onDrop">
     <nav class="app-side">
       <h4 style="padding: 4px 10px">{{ t('Emplacements') }}</h4>
-      <button v-for="r in roots.filter((x) => x.kind !== 'remote')" :key="r.path" class="nav" :class="{ active: cwd.startsWith(r.path) }" @click="go(r.path)">
+      <button v-for="r in roots.filter((x) => x.kind !== 'remote')" :key="r.path" class="nav" :class="{ active: mode === 'files' && cwd.startsWith(r.path) }" @click="go(r.path)">
         <component :is="r.kind === 'cloud' ? Cloud : r.kind === 'pool' ? HardDrive : r.kind === 'share' ? FolderOpen : r.kind === 'image' ? Disc3 : Home" :size="16" /><span class="ellipsis">{{ r.name }}</span>
       </button>
+      <div class="sep"></div>
+      <h4 style="padding: 4px 10px">{{ t('Outils') }}</h4>
+      <button class="nav" :class="{ active: mode === 'trash' }" @click="mode = 'trash'"><Trash2 :size="16" />{{ t('Corbeille') }}</button>
+      <button class="nav" :class="{ active: mode === 'usage' }" @click="mode = 'usage'"><PieChart :size="16" />{{ t('Analyseur d’espace') }}</button>
+      <button class="nav" :class="{ active: mode === 'links' }" @click="mode = 'links'"><Link2 :size="16" />{{ t('Liens publics') }}</button>
       <template v-if="store.user.role === 'admin'">
       <div class="sep"></div>
       <div class="row between" style="padding: 4px 10px"><h4>{{ t('Réseau') }}</h4><button class="btn ghost icon sm" :title="t('Connecter un NAS')" @click="remDlg = {}"><Plus :size="15" /></button></div>
@@ -25,7 +30,10 @@
       <button v-for="s in shortcuts" :key="s.p" class="nav" @click="go(s.p)"><component :is="s.i" :size="16" />{{ t(s.n) }}</button>
       </template>
     </nav>
-    <section class="app-main fm">
+    <section v-if="mode === 'trash'" class="app-main"><TrashView @restored="load" /></section>
+    <section v-else-if="mode === 'usage'" class="app-main"><SpaceAnalyzer :path="cwd" :key="cwd" /></section>
+    <section v-else-if="mode === 'links'" class="app-main"><LinksView /></section>
+    <section v-else class="app-main fm">
       <div class="toolbar">
         <button class="btn sm icon" :disabled="!parent" @click="go(parent)"><ArrowUp :size="15" /></button>
         <button class="btn sm icon" @click="load"><RefreshCw :size="14" /></button>
@@ -33,6 +41,7 @@
           <button v-for="(c, i) in crumbs" :key="i" class="crumb" @click="go(c.path)">{{ c.name }}</button>
         </div>
         <div class="grow"></div>
+        <button class="btn sm icon" :title="t('Analyser l’espace de ce dossier')" @click="mode = 'usage'"><PieChart :size="14" /></button>
         <button class="btn sm" @click="mkdir"><FolderPlus :size="14" />{{ t('Dossier') }}</button>
         <button class="btn sm primary" @click="fileInput.click()"><Upload :size="14" />{{ t('Envoyer') }}</button>
         <input ref="fileInput" type="file" multiple hidden @change="(e) => doUpload([...e.target.files])" />
@@ -45,6 +54,7 @@
         <button v-if="selection.length === 1 && !selected[0].is_dir && kindOf(selected[0].ext)" class="btn sm" @click="preview(selected[0])"><Eye :size="14" />{{ t('Aperçu') }}</button>
         <button v-if="selection.length === 1 && !selected[0].is_dir" class="btn sm" @click="download(selected[0])"><Download :size="14" />{{ t('Télécharger') }}</button>
         <button v-if="selection.length === 1" class="btn sm" @click="rename(selected[0])"><PencilLine :size="14" />{{ t('Renommer') }}</button>
+        <button v-if="selection.length === 1 && store.user.role !== 'readonly'" class="btn sm" @click="linkFor = selected[0].path"><Link2 :size="14" />{{ t('Lien public') }}</button>
         <button v-if="selection.length" class="btn sm" @click="setClip(false)"><Copy :size="14" />{{ t('Copier') }}</button>
         <button v-if="selection.length" class="btn sm" @click="setClip(true)"><Scissors :size="14" />{{ t('Couper') }}</button>
         <button v-if="clip" class="btn sm primary" @click="paste"><ClipboardPaste :size="14" />{{ t('Coller ici ({n})', { n: clip.paths.length }) }}</button>
@@ -74,6 +84,7 @@
           </tbody>
         </table>
       </div>
+      <LinkDialog v-if="linkFor" :path="linkFor" :enabled="linksOn" @enabled="linksOn = true" @close="linkFor = null" />
       <RemoteDialog v-if="remDlg" :edit="remDlg.name ? remDlg : null" @close="remDlg = null" @saved="remDlg = null; loadRemotes()" />
       <FilePreview v-if="pv" :items="pv.items" :start="pv.start" :can-edit="store.user.role !== 'readonly'" @close="pv = null" @edit="(e) => { pv = null; openApp(innerApps.editor, { key: e.path, path: e.path, title: e.name }) }" />
       <div v-if="drag" class="dropzone"><Upload :size="40" />{{ t('Déposez pour envoyer dans {d}', { d: cwd }) }}</div>
@@ -91,7 +102,11 @@ import {
 import { api, bytes, date, downloadUrl, thumbUrl, upload } from '../api'
 import FilePreview, { kindOf } from '../components/FilePreview.vue'
 import RemoteDialog from '../components/RemoteDialog.vue'
-import { Plus, Server, MoreHorizontal } from 'lucide-vue-next'
+import TrashView from '../components/TrashView.vue'
+import SpaceAnalyzer from '../components/SpaceAnalyzer.vue'
+import LinksView from '../components/LinksView.vue'
+import LinkDialog from '../components/LinkDialog.vue'
+import { Plus, Server, MoreHorizontal, PieChart, Link2 } from 'lucide-vue-next'
 import { store, openApp, toast, toastError, pollJobsSoon, waitJob } from '../store'
 import { innerApps } from '../apps'
 import { t } from '../i18n'
@@ -107,6 +122,9 @@ const uploading = ref(0)
 const drag = ref(false)
 const clip = ref(null)
 const fileInput = ref(null)
+const mode = ref('files')
+const linkFor = ref(null)
+const linksOn = ref(false)
 const shortcuts = [
   { n: 'Médias', p: '/DATA/Media', i: Film },
   { n: 'Documents', p: '/DATA/Documents', i: FileText },
@@ -147,7 +165,7 @@ async function load() {
     selection.value = []
   } catch (e) { toastError(e) }
 }
-function go(p) { cwd.value = p; load() }
+function go(p) { mode.value = 'files'; cwd.value = p; load() }
 let last = null
 function pick(ev, e) {
   if (ev.ctrlKey || ev.metaKey) {
@@ -201,8 +219,12 @@ async function rename(e) {
   try { await api.post('/files/rename', { path: e.path, new_name: n }); load() } catch (er) { toastError(er) }
 }
 async function remove() {
-  if (!confirm(t('Supprimer définitivement {n} élément(s) ?', { n: selection.value.length }))) return
-  try { await api.post('/files/delete', { paths: selection.value }); toast(t('Supprimé'), 'success'); load() } catch (e) { toastError(e) }
+  if (!confirm(t('Supprimer {n} élément(s) ? Dans un dossier partagé, ils vont à la corbeille (récupérables 30 jours) ; ailleurs, la suppression est définitive.', { n: selection.value.length }))) return
+  try {
+    const r = await api.post('/files/delete', { paths: selection.value })
+    toast(r.trashed ? t('Mis à la corbeille') : t('Supprimé'), 'success')
+    load()
+  } catch (e) { toastError(e) }
 }
 function setClip(move) { clip.value = { paths: [...selection.value], move }; toast(move ? t('Coupé : allez dans le dossier de destination puis « Coller »') : t('Copié : allez dans le dossier de destination puis « Coller »')) }
 async function paste() {
@@ -230,6 +252,7 @@ onMounted(async () => {
   if (!cwd.value) cwd.value = roots.value[0]?.path || '/DATA'
   load()
   loadRemotes()
+  api.get('/links').then((r) => (linksOn.value = r.enabled)).catch(() => {})
 })
 </script>
 

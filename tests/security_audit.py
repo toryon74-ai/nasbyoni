@@ -8,7 +8,11 @@ for f in glob.glob('' + __import__('os').path.join(__import__('os').path.dirname
         path, h = m.group(1), m.group(2)
         methods=set(re.findall(r'\b(get|post|put|delete)\(', h))
         routes.append((path, sorted(methods), f.split('/')[-1]))
-PUBLIC={('/setup/status','get'),('/setup','post'),('/auth/login','post'),('/health','get')}
+PUBLIC={('/setup/status','get'),('/setup','post'),('/auth/login','post'),('/health','get'),
+        # liens publics (404 tant que l'admin ne les active pas, puis mot de passe/expiration)
+        ('/public/s/:id','get'),('/public/s/:id/unlock','post'),('/public/s/:id/dl','get'),
+        # association entre NAS : protégée par un code à usage unique de 15 min
+        ('/cluster/peer/join','post')}
 bad=[];n=0
 for path,methods,f in routes:
     p=re.sub(r':[a-z_]+','1',path)

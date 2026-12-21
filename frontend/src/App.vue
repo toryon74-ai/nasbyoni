@@ -1,7 +1,8 @@
 <template>
   <div class="wallpaper" :class="wallClass" :style="wallStyle"><div class="grain"></div></div>
   <div class="root">
-    <div v-if="!store.ready" class="boot">
+    <PublicShare v-if="isPublic" />
+    <div v-else-if="!store.ready" class="boot">
       <img src="/favicon.svg" width="64" height="64" alt="" />
       <div class="spinner"></div>
     </div>
@@ -23,15 +24,20 @@
 import { computed, onMounted, watch } from 'vue'
 import { CheckCircle2, AlertTriangle, Info } from 'lucide-vue-next'
 import { store, loadSession } from './store'
+import { getToken } from './api'
+const wallUrl = (w) => (String(w).startsWith('/api/auth/wallpaper') ? `${w}&token=${encodeURIComponent(getToken() || '')}` : String(w).replace(/["\\]/g, ''))
 import { setLang } from './i18n'
 import Setup from './views/Setup.vue'
 import Login from './views/Login.vue'
 import Desktop from './views/Desktop.vue'
+import PublicShare from './views/PublicShare.vue'
+
+const isPublic = location.pathname.startsWith('/s/')
 
 const presets = ['aurora', 'sunset', 'ocean', 'forest', 'graphite', 'dawn']
 const wallClass = computed(() => (presets.includes(store.settings.wallpaper) ? 'wp-' + store.settings.wallpaper : ''))
 const wallStyle = computed(() =>
-  presets.includes(store.settings.wallpaper) ? {} : { backgroundImage: `url(${store.settings.wallpaper})` },
+  presets.includes(store.settings.wallpaper) ? {} : { backgroundImage: `url("${wallUrl(store.settings.wallpaper)}")` },
 )
 const toastIcon = (t) => (t === 'success' ? CheckCircle2 : t === 'error' ? AlertTriangle : Info)
 
@@ -48,6 +54,7 @@ watch(() => store.user?.lang, (l) => l && setLang(l))
 
 onMounted(async () => {
   window.addEventListener('nb-unauthorized', () => { if (store.user) store.user = null })
+  if (isPublic) return
   try {
     await loadSession()
   } catch {

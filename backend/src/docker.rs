@@ -17,7 +17,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-fn json_lines(s: &str) -> Vec<Value> {
+pub fn json_lines(s: &str) -> Vec<Value> {
     s.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
 }
 
@@ -274,15 +274,12 @@ async fn app_action(_a: AdminUser, State(st): State<AppState>, Path(id): Path<St
             let st2 = st.clone();
             let id2 = id.clone();
             let job = st.jobs.spawn("app", &format!("Mise à jour de {id}"), move |_j, _jid| async move {
-                let f = app_compose(&st2, &id2);
-                let envf = format!("{}/.env", app_dir(&st2, &id2));
-                compose(&["-p", &id2, "-f", &f, "--env-file", &envf, "pull"]).await?;
-                compose(&["-p", &id2, "-f", &f, "--env-file", &envf, "up", "-d", "--remove-orphans"]).await?;
-                Ok(format!("{id2} est à jour"))
+                crate::appsnap::safe_update(&st2, &id2, "avant mise à jour").await
             });
             return Ok(Json(json!({ "job": job })));
         }
         "uninstall" | "uninstall_purge" => {
+            crate::appsnap::before_change(&st, &id, "avant désinstallation").await;
             compose(&[&base[..], &["down", "--remove-orphans"]].concat()).await.ok();
             let _ = std::fs::remove_dir_all(app_dir(&st, &id));
             if a.action == "uninstall_purge" {
@@ -314,6 +311,7 @@ async fn put_app_compose(_a: AdminUser, State(st): State<AppState>, Path(id): Pa
         st.db().query_row("SELECT title,icon,port,scheme,index_path,source FROM apps WHERE id=?1", [&id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?))
         })?;
+    crate::appsnap::before_change(&st, &id, "avant modification du compose").await;
     install_compose(&st, &id, &b.compose, AppMeta { title, icon, port, scheme, index_path, source: source.unwrap_or_default() }).await?;
     Ok(Json(json!({ "ok": true })))
 }

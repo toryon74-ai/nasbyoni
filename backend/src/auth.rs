@@ -62,7 +62,7 @@ fn token_from_parts(parts: &Parts) -> Option<String> {
     // WebSocket (terminal, console VM) et téléchargements directs. Jamais pour le reste de l'API.
     let path = parts.uri.path();
     let query_allowed = parts.method == axum::http::Method::GET
-        && (path.ends_with("/files/download") || path.ends_with("/files/thumb") || path.ends_with("/terminal") || path.ends_with("/vnc")
+        && (path.ends_with("/files/download") || path.ends_with("/files/thumb") || path.ends_with("/auth/wallpaper") || path.ends_with("/terminal") || path.ends_with("/vnc")
             || (path.contains("/docker/containers/") && path.ends_with("/exec")));
     if !query_allowed {
         return None;
@@ -227,6 +227,7 @@ async fn setup_status(State(st): State<AppState>) -> ApiResult<Json<Value>> {
     let n: i64 = db.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0))?;
     Ok(Json(json!({
         "needs_setup": n == 0,
+        "wizard_done": db::get_setting(&db, "wizard_done").as_deref() == Some("1"),
         "hostname": db::get_setting(&db, "hostname").unwrap_or_else(|| "nasbyoni".into()),
         "lang": db::get_setting(&db, "lang").unwrap_or_else(|| "fr".into()),
         "wallpaper": db::get_setting(&db, "wallpaper").unwrap_or_else(|| "aurora".into()),
@@ -258,8 +259,10 @@ async fn do_setup(State(st): State<AppState>, Json(r): Json<SetupReq>) -> ApiRes
             "INSERT INTO users(username,password_hash,role,lang,created_at) VALUES(?1,?2,'admin',?3,?4)",
             params![r.username, hash_password(&r.password)?, lang, now()],
         )?;
+        // l'identifiant doit être lu avant toute autre écriture (sinon c'est celui du réglage)
+        let uid = db.last_insert_rowid();
         db::set_setting(&db, "lang", &lang)?;
-        db.last_insert_rowid()
+        uid
     };
     sync_system_user(&st, &r.username, Some(&r.password)).await;
     if let Some(h) = r.hostname.filter(|h| !h.is_empty()) {
@@ -270,6 +273,12 @@ async fn do_setup(State(st): State<AppState>, Json(r): Json<SetupReq>) -> ApiRes
     }
     let token = create_session(&st, uid, false)?;
     Ok((session_cookie(&token), Json(json!({ "token": token }))))
+}
+
+/// Assistant de démarrage terminé ou passé : il ne s'affiche plus.
+async fn wizard_done(_a: AdminUser, State(st): State<AppState>) -> ApiResult<Json<Value>> {
+    db::set_setting(&st.db(), "wizard_done", "1")?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 // ---------------------------------------------------------------- login
@@ -292,7 +301,7 @@ fn fails() -> &'static std::sync::Mutex<std::collections::HashMap<String, (u32, 
 }
 
 /// Bloque une IP ou un compte après 8 échecs en 15 minutes.
-fn check_locked(keys: &[String]) -> ApiResult<()> {
+pub(crate) fn check_locked(keys: &[String]) -> ApiResult<()> {
     let mut m = fails().lock().unwrap();
     let t = now();
     m.retain(|_, (_, since)| t - *since < WINDOW_SECS);
@@ -309,7 +318,7 @@ fn check_locked(keys: &[String]) -> ApiResult<()> {
     }
     Ok(())
 }
-fn record_fail(keys: &[String]) {
+pub(crate) fn record_fail(keys: &[String]) {
     let mut m = fails().lock().unwrap();
     for k in keys {
         let e = m.entry(k.clone()).or_insert((0, now()));
@@ -317,7 +326,7 @@ fn record_fail(keys: &[String]) {
     }
     tracing::warn!("échec de connexion ({})", keys.join(", "));
 }
-fn clear_fail(keys: &[String]) {
+pub(crate) fn clear_fail(keys: &[String]) {
     let mut m = fails().lock().unwrap();
     for k in keys {
         m.remove(k);
@@ -436,6 +445,55 @@ async fn set_prefs(u: AuthUser, State(st): State<AppState>, Json(p): Json<Prefs>
         st.db().execute("UPDATE users SET lang=?1 WHERE id=?2", params![l, u.id])?;
     }
     Ok(Json(json!({ "ok": true })))
+}
+
+// ---------------------------------------------------------------- bureau personnalisé (par compte)
+
+async fn get_desktop(u: AuthUser, State(st): State<AppState>) -> Json<Value> {
+    let v = db::get_setting(&st.db(), &format!("desk:{}", u.id)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(json!({}));
+    Json(v)
+}
+
+async fn put_desktop(u: AuthUser, State(st): State<AppState>, Json(v): Json<Value>) -> ApiResult<Json<Value>> {
+    let s = serde_json::to_string(&v)?;
+    if !v.is_object() || s.len() > 32 * 1024 {
+        return Err(ApiError::bad("réglages du bureau invalides"));
+    }
+    db::set_setting(&st.db(), &format!("desk:{}", u.id), &s)?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+fn wall_path(st: &AppState, uid: i64) -> std::path::PathBuf {
+    std::path::PathBuf::from(format!("{}/.nasbyoni/wallpapers/{uid}", st.cfg.data_root))
+}
+
+/// Fond d'écran personnel envoyé depuis l'ordinateur (image jusqu'à 20 Mo).
+async fn post_wallpaper(u: AuthUser, State(st): State<AppState>, mut mp: axum::extract::Multipart) -> ApiResult<Json<Value>> {
+    while let Some(f) = mp.next_field().await.map_err(|e| ApiError::bad(e.to_string()))? {
+        let ct = f.content_type().unwrap_or("").to_string();
+        let data = f.bytes().await.map_err(|e| ApiError::bad(e.to_string()))?;
+        let ok = data.starts_with(&[0xFF, 0xD8, 0xFF]) || data.starts_with(b"\x89PNG") || (data.len() > 12 && &data[8..12] == b"WEBP");
+        if !ok || !ct.starts_with("image/") {
+            return Err(ApiError::bad("image JPEG, PNG ou WebP attendue"));
+        }
+        let p = wall_path(&st, u.id);
+        std::fs::create_dir_all(p.parent().unwrap())?;
+        std::fs::write(&p, &data)?;
+        return Ok(Json(json!({ "url": format!("/api/auth/wallpaper?v={}", now()) })));
+    }
+    Err(ApiError::bad("aucune image"))
+}
+
+async fn get_wallpaper(u: AuthUser, State(st): State<AppState>) -> ApiResult<axum::response::Response> {
+    let p = wall_path(&st, u.id);
+    let data = std::fs::read(&p).map_err(|_| ApiError::not_found("pas de fond personnel"))?;
+    let mime = if data.starts_with(b"\x89PNG") { "image/png" } else if data.len() > 12 && &data[8..12] == b"WEBP" { "image/webp" } else { "image/jpeg" };
+    Ok(axum::response::Response::builder()
+        .header("content-type", mime)
+        .header("cache-control", "private, max-age=86400")
+        .header("x-content-type-options", "nosniff")
+        .body(axum::body::Body::from(data))
+        .unwrap())
 }
 
 // ---------------------------------------------------------------- 2FA
@@ -605,12 +663,15 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/setup/status", get(setup_status))
         .route("/setup", post(do_setup))
+        .route("/setup/wizard", post(wizard_done))
         .route("/auth/login", post(login))
         .route("/auth/logout", post(logout))
         .route("/auth/cookie", post(set_cookie))
         .route("/auth/me", get(me))
         .route("/auth/password", post(change_password))
         .route("/auth/prefs", put(set_prefs))
+        .route("/auth/desktop", get(get_desktop).put(put_desktop))
+        .route("/auth/wallpaper", get(get_wallpaper).post(post_wallpaper).layer(axum::extract::DefaultBodyLimit::max(20 * 1024 * 1024)))
         .route("/auth/2fa/setup", post(totp_setup))
         .route("/auth/2fa/enable", post(totp_enable))
         .route("/auth/2fa/disable", post(totp_disable))

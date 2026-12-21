@@ -65,7 +65,7 @@ async fn define(st: &AppState, c: &VmConfig) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn state_of(name: &str) -> String {
+pub(crate) async fn state_of(name: &str) -> String {
     virsh(&["domstate", name]).await.map(|s| s.trim().to_string()).unwrap_or_else(|_| "inconnu".into())
 }
 

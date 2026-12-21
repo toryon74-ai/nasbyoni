@@ -39,6 +39,15 @@ pub fn open(path: &std::path::Path) -> anyhow::Result<Connection> {
             title TEXT NOT NULL,
             body TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS cluster_peers (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            url TEXT NOT NULL,
+            token_out TEXT NOT NULL,
+            token_in_hash TEXT NOT NULL UNIQUE,
+            grp TEXT NOT NULL DEFAULT '',
+            added_at INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS shares_public (
             id TEXT PRIMARY KEY,
             path TEXT NOT NULL,

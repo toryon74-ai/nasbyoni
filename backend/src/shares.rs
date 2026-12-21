@@ -42,6 +42,9 @@ pub struct Share {
     pub rw_users: Vec<String>,
     #[serde(default = "star")]
     pub nfs_clients: String,
+    /// corbeille (éléments supprimés récupérables pendant 30 jours)
+    #[serde(default = "t")]
+    pub recycle: bool,
 }
 fn t() -> bool { true }
 fn star() -> String { "*".into() }
@@ -49,6 +52,7 @@ fn star() -> String { "*".into() }
 pub fn load(st: &AppState) -> Vec<Share> {
     let db = st.db();
     let tm: Vec<String> = db::get_setting(&db, "timemachine_shares").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let norec: Vec<String> = db::get_setting(&db, "norecycle_shares").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     let mut s = match db.prepare("SELECT name,path,smb,nfs,webdav,ftp,guest,ro_users,rw_users,nfs_clients FROM shares ORDER BY name") {
         Ok(s) => s,
         Err(_) => return vec![],
@@ -57,6 +61,7 @@ pub fn load(st: &AppState) -> Vec<Share> {
         let name: String = r.get(0)?;
         Ok(Share {
             timemachine: tm.contains(&name),
+            recycle: !norec.contains(&name),
             name,
             path: r.get(1)?,
             smb: r.get::<_, i64>(2)? == 1,
@@ -88,6 +93,10 @@ fn save(st: &AppState, s: &Share) -> ApiResult<()> {
     tm.retain(|n| n != &s.name);
     if s.timemachine { tm.push(s.name.clone()); }
     db::set_setting(&db, "timemachine_shares", &serde_json::to_string(&tm)?)?;
+    let mut nr: Vec<String> = db::get_setting(&db, "norecycle_shares").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    nr.retain(|n| n != &s.name);
+    if !s.recycle { nr.push(s.name.clone()); }
+    db::set_setting(&db, "norecycle_shares", &serde_json::to_string(&nr)?)?;
     Ok(())
 }
 
@@ -142,6 +151,9 @@ fn smb_conf(st: &AppState, shares: &[Share]) -> String {
         }
         if s.timemachine {
             c += "   fruit:time machine = yes\n   fruit:time machine max size = 0\n";
+        }
+        if s.recycle && !s.timemachine {
+            c += "   vfs objects = catia fruit streams_xattr recycle\n   recycle:repository = .corbeille/%U\n   recycle:keeptree = yes\n   recycle:versions = yes\n   recycle:touch = no\n   recycle:directory_mode = 2775\n   recycle:exclude = *.tmp,~$*,.~lock*,*.part\n   recycle:exclude_dir = .corbeille\n   veto files = /.corbeille/\n";
         }
     }
     c

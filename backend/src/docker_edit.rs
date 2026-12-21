@@ -758,6 +758,7 @@ async fn put_app_settings(_a: AdminUser, State(st): State<AppState>, Path(id): P
         index_path: Some(b.webui.index_path.filter(|s| s.starts_with('/')).unwrap_or_else(|| "/".into())),
         source: source.unwrap_or_default(),
     };
+    crate::appsnap::before_change(&st, &id, "avant modification des réglages").await;
     // sauvegarde de l'ancienne configuration, restaurée si le redéploiement échoue
     let file = app_compose(&st, &id);
     let backup = format!("{file}.avant");

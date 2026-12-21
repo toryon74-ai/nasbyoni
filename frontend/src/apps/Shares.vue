@@ -60,6 +60,7 @@
           <label class="check"><input type="checkbox" v-model="dlg.s.ftp" />FTP / SFTP</label>
         </div>
         <label class="check" v-if="dlg.s.smb"><input type="checkbox" v-model="dlg.s.timemachine" />{{ t('Destination Time Machine (sauvegarde Mac)') }}</label>
+        <label class="check" v-if="!dlg.s.timemachine"><input type="checkbox" v-model="dlg.s.recycle" />{{ t('Corbeille : les fichiers supprimés restent récupérables 30 jours') }}</label>
         <label class="check" v-if="dlg.s.smb"><input type="checkbox" v-model="dlg.s.guest" />{{ t('Accès invité sans mot de passe (SMB)') }}</label>
         <div v-if="dlg.s.nfs" class="field"><label>{{ t('Clients NFS autorisés') }}</label><input class="input mono" v-model="dlg.s.nfs_clients" placeholder="192.168.1.0/24" /></div>
       </div>
@@ -96,7 +97,7 @@ async function loadServices() { try { services.value = await api.get('/system/se
 function edit(s) {
   dlg.value = s
     ? { isNew: false, s: JSON.parse(JSON.stringify(s)) }
-    : { isNew: true, s: { name: '', path: '/DATA/', smb: true, nfs: false, webdav: false, ftp: false, guest: false, timemachine: false, ro_users: [], rw_users: [], nfs_clients: '*' } }
+    : { isNew: true, s: { name: '', path: '/DATA/', smb: true, nfs: false, webdav: false, ftp: false, guest: false, timemachine: false, recycle: true, ro_users: [], rw_users: [], nfs_clients: '*' } }
 }
 function autoPath() { if (dlg.value.isNew) dlg.value.s.path = '/DATA/' + dlg.value.s.name }
 function toggle(list, u, other) {

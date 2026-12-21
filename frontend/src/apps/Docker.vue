@@ -201,6 +201,7 @@
       <template v-else-if="menu.app">
         <div class="pad small"><b>{{ menu.app.title }}</b></div>
         <button class="item" @click="run(() => appSettings(menu.app))"><SlidersHorizontal :size="15" />{{ t('Réglages') }}</button>
+        <button class="item" @click="run(() => openApp(innerApps.appBackups, { key: 'bk:' + menu.app.id, app: menu.app.id, title: t('Sauvegardes et versions — {n}', { n: menu.app.title }) }))"><History :size="15" />{{ t('Sauvegardes et versions') }}</button>
         <button class="item" @click="run(() => editCompose(menu.app))"><FileCode2 :size="15" />{{ t('Modifier le docker-compose') }}</button>
         <button class="item" @click="run(() => appLogs(menu.app))"><ScrollText :size="15" />{{ t('Journaux') }}</button>
         <button class="item" @click="run(() => appConsole(menu.app))"><SquareTerminal :size="15" />{{ t('Console') }}</button>
@@ -223,6 +224,7 @@ import {
   LayoutGrid, Boxes, Layers, HardDrive, Network, Wrench, RefreshCw, Package, ExternalLink, Play, Square, RotateCcw,
   Download, FileCode2, Trash2, ScrollText, Info, Eraser, Plus, ArrowRight, X, Rocket, AppWindow, ShieldCheck,
   Gauge, MoreHorizontal, SlidersHorizontal, SquareTerminal, Copy, ListTree, Pause, Zap,
+  History,
 } from 'lucide-vue-next'
 import { api, appUrl } from '../api'
 import { toast, toastError, pollJobsSoon, openContainerApp, openApp } from '../store'

@@ -7,6 +7,8 @@ export const store = reactive({
   hostname: 'nasbyoni',
   user: null,
   settings: { wallpaper: 'aurora', theme: 'dark', accent: '#7c5cff' },
+  /** bureau personnel (par compte) */
+  desk: { widgets: { clock: true, system: true, storage: true, network: true }, iconSize: 'm', labels: true, order: [], hidden: [], widgetsSide: 'left' },
   windows: [],
   zTop: 10,
   toasts: [],
@@ -75,10 +77,29 @@ window.__nbBack = () => {
   return true
 }
 
+// ---------- bureau personnel
+const deskDefaults = () => ({ widgets: { clock: true, system: true, storage: true, network: true }, iconSize: 'm', labels: true, order: [], hidden: [], widgetsSide: 'left' })
+export async function loadDesk() {
+  try {
+    const d = await api.get('/auth/desktop')
+    store.desk = { ...deskDefaults(), ...d, widgets: { ...deskDefaults().widgets, ...(d.widgets || {}) } }
+    for (const k of ['wallpaper', 'theme', 'accent']) if (d[k]) store.settings[k] = d[k]
+  } catch {}
+}
+let deskTimer
+/** Enregistre le bureau de ce compte (regroupé pour ne pas envoyer à chaque clic). */
+export function saveDesk(patch = {}) {
+  Object.assign(store.desk, patch)
+  for (const k of ['wallpaper', 'theme', 'accent']) if (k in patch) store.settings[k] = patch[k] || store.globalSettings?.[k] || store.settings[k]
+  clearTimeout(deskTimer)
+  deskTimer = setTimeout(() => api.put('/auth/desktop', JSON.parse(JSON.stringify(store.desk))).catch(() => {}), 400)
+}
+
 // ---------- session
 export async function loadSession() {
   const s = await api.get('/setup/status')
   store.needsSetup = s.needs_setup
+  store.wizardDone = s.wizard_done
   store.hostname = s.hostname
   window.__nbGatewayPort = s.gateway_port || 8090
   if (!s.needs_setup) {
@@ -88,6 +109,8 @@ export async function loadSession() {
       api.post('/auth/cookie').catch(() => {})
       const settings = await api.get('/system/settings')
       Object.assign(store.settings, settings)
+      store.globalSettings = { ...settings }
+      await loadDesk()
     } catch {
       store.user = null
     }

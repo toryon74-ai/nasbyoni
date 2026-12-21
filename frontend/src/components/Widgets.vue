@@ -1,11 +1,11 @@
 <template>
   <div class="col widgets-col">
-    <div class="w glass clock">
+    <div v-if="store.desk.widgets.clock" class="w glass clock">
       <div class="time">{{ time }}</div>
       <div class="muted date">{{ dateStr }}</div>
     </div>
 
-    <div class="w glass">
+    <div v-if="store.desk.widgets.system" class="w glass">
       <div class="row between head"><h4>{{ t('Système') }}</h4><span class="tiny faint">{{ uptime }}</span></div>
       <div class="rings">
         <Ring :value="s.cpu_percent || 0" :label="'CPU'" color="#7c5cff" />
@@ -15,7 +15,7 @@
       <Spark :points="(s.history || []).map((h) => h.cpu)" color="#7c5cff" :max="100" />
     </div>
 
-    <div class="w glass">
+    <div v-if="store.desk.widgets.storage" class="w glass">
       <div class="row between head"><h4>{{ t('Stockage') }}</h4></div>
       <div v-for="p in pools" :key="p.name" class="pool">
         <div class="row between small">
@@ -28,7 +28,7 @@
       </div>
     </div>
 
-    <div class="w glass">
+    <div v-if="store.desk.widgets.network" class="w glass">
       <div class="row between head"><h4>{{ t('Réseau') }}</h4><span class="tiny faint">{{ ips }}</span></div>
       <div class="row net">
         <div class="stat"><span class="k"><ArrowDown :size="12" /> {{ t('Réception') }}</span><span class="v small-v">{{ rate(s.net_rx_rate) }}</span></div>
@@ -43,6 +43,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { HardDrive, ArrowDown, ArrowUp } from 'lucide-vue-next'
 import { api, bytes, rate, duration } from '../api'
+import { store } from '../store'
 import { lang } from '../i18n'
 import Ring from './Ring.vue'
 import Spark from './Spark.vue'

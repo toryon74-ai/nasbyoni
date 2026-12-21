@@ -56,7 +56,7 @@ pub fn check_path(st: &AppState, p: &str, must_exist: bool) -> ApiResult<PathBuf
     if !ok {
         return Err(ApiError::forbidden("accès refusé en dehors des dossiers du NAS"));
     }
-    if canon.components().any(|c| c.as_os_str() == ".nasbyoni" || c.as_os_str() == ".system") {
+    if canon.components().any(|c| c.as_os_str() == ".nasbyoni" || c.as_os_str() == ".system" || c.as_os_str() == crate::trash::DIR) {
         return Err(ApiError::forbidden("dossier système protégé"));
     }
     Ok(canon)
@@ -141,6 +141,9 @@ async fn list(u: AuthUser, State(st): State<AppState>, Query(q): Query<PathQ>) -
     let mut rd = tokio::fs::read_dir(&dir).await?;
     while let Some(e) = rd.next_entry().await? {
         let name = e.file_name().to_string_lossy().to_string();
+        if name == crate::trash::DIR || name == ".nasbyoni" {
+            continue;
+        }
         if !q.hidden && name.starts_with('.') {
             continue;
         }
@@ -209,18 +212,23 @@ fn parse_range(h: &str, len: u64) -> Option<(u64, u64)> {
 }
 
 async fn download(u: AuthUser, State(st): State<AppState>, Query(q): Query<DlQ>, headers: axum::http::HeaderMap) -> ApiResult<Response> {
-    use tokio::io::{AsyncReadExt, AsyncSeekExt};
     let p = check_path(&st, &q.path, true)?;
     authorize(&st, &u, &p, false)?;
     if p.is_dir() {
         return Err(ApiError::bad("impossible de télécharger un dossier directement"));
     }
+    serve_file(&p, q.inline, &headers).await
+}
+
+/// Envoie un fichier (avec reprise/plages) — partagé avec les liens publics.
+pub async fn serve_file(p: &FsPath, inline: bool, headers: &axum::http::HeaderMap) -> ApiResult<Response> {
+    use tokio::io::{AsyncReadExt, AsyncSeekExt};
     let mut f = tokio::fs::File::open(&p).await?;
     let len = f.metadata().await?.len();
     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "fichier".into());
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let (mime, viewable) = mime_for(&ext);
-    let inline = q.inline && viewable;
+    let inline = inline && viewable;
     let disp = if inline { "inline" } else { "attachment" };
     let mut rb = Response::builder()
         .header(header::CONTENT_TYPE, if inline { mime } else { "application/octet-stream" })
@@ -405,11 +413,16 @@ struct Paths {
 
 async fn delete(u: AuthUser, State(st): State<AppState>, Json(p): Json<Paths>) -> ApiResult<Json<Value>> {
     can_write(&u)?;
+    let mut trashed = 0;
     for path in &p.paths {
         let pb = check_path(&st, path, true)?;
         authorize(&st, &u, &pb, true)?;
         if roots(&st).iter().any(|r| r == &pb) || pb.parent().map(|x| x == FsPath::new(&st.cfg.pools_root)).unwrap_or(false) {
             return Err(ApiError::bad("impossible de supprimer un dossier racine"));
+        }
+        if crate::trash::move_to_trash(&st, &u.username, &pb).await? {
+            trashed += 1;
+            continue;
         }
         if pb.is_dir() {
             tokio::fs::remove_dir_all(&pb).await?;
@@ -417,7 +430,7 @@ async fn delete(u: AuthUser, State(st): State<AppState>, Json(p): Json<Paths>) -
             tokio::fs::remove_file(&pb).await?;
         }
     }
-    Ok(Json(json!({ "ok": true })))
+    Ok(Json(json!({ "ok": true, "trashed": trashed })))
 }
 
 #[derive(Deserialize)]
@@ -495,5 +508,71 @@ pub fn routes() -> Router<AppState> {
         .route("/files/delete", post(delete))
         .route("/files/copy", post(copy))
         .route("/files/read", get(read_text))
+        .route("/files/usage", get(usage))
         .route("/files/write", post(write_text))
+}
+
+/// Analyseur d'espace : taille de chaque élément d'un dossier (sans changer de disque).
+async fn usage(u: AuthUser, State(st): State<AppState>, Query(q): Query<PathQ>) -> ApiResult<Json<Value>> {
+    let dir = check_path(&st, &q.path, true)?;
+    authorize(&st, &u, &dir, false)?;
+    if !dir.is_dir() {
+        return Err(ApiError::bad("ce n'est pas un dossier"));
+    }
+    let d = dir.to_string_lossy().to_string();
+    let out = tokio::time::timeout(
+        std::time::Duration::from_secs(180),
+        tokio::process::Command::new("du").args(["-x", "-B1", "-d1", "--", &d]).output(),
+    )
+    .await
+    .map_err(|_| ApiError::bad("analyse trop longue (dossier énorme) : descendez dans un sous-dossier"))??;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut total = 0u64;
+    let mut items = vec![];
+    let mut files_size = 0u64;
+    for line in text.lines() {
+        let Some((sz, path)) = line.split_once('\t') else { continue };
+        let sz: u64 = sz.trim().parse().unwrap_or(0);
+        let pb = PathBuf::from(path);
+        if pb == dir {
+            total = sz;
+            continue;
+        }
+        let name = pb.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        if name == crate::trash::DIR || name == ".nasbyoni" {
+            items.push(json!({ "name": if name == ".nasbyoni" { "(système)".to_string() } else { "(corbeille)".to_string() }, "path": null, "size": sz, "dir": true, "special": true }));
+            continue;
+        }
+        items.push(json!({ "name": name, "path": path, "size": sz, "dir": true }));
+    }
+    // fichiers directement dans le dossier (du -d1 ne les liste pas)
+    let mut big_files = vec![];
+    if let Ok(mut rd) = tokio::fs::read_dir(&dir).await {
+        while let Ok(Some(e)) = rd.next_entry().await {
+            if let Ok(m) = e.metadata().await {
+                if m.is_file() {
+                    use std::os::unix::fs::MetadataExt;
+                    let sz = m.blocks() * 512;
+                    files_size += sz;
+                    big_files.push((sz, e.file_name().to_string_lossy().to_string(), e.path().to_string_lossy().to_string()));
+                }
+            }
+        }
+    }
+    big_files.sort_by(|a, b| b.0.cmp(&a.0));
+    for (sz, name, path) in big_files.iter().take(30) {
+        items.push(json!({ "name": name, "path": path, "size": sz, "dir": false }));
+    }
+    let shown: u64 = big_files.iter().take(30).map(|f| f.0).sum();
+    if files_size > shown {
+        items.push(json!({ "name": format!("{} autres fichiers", big_files.len() - 30), "path": null, "size": files_size - shown, "dir": false, "special": true }));
+    }
+    items.sort_by(|a, b| b["size"].as_u64().cmp(&a["size"].as_u64()));
+    let fs = cmd::run("df", &["-B1", "--output=size,avail", &d]).await.unwrap_or_default();
+    let nums: Vec<u64> = fs.lines().nth(1).unwrap_or("").split_whitespace().filter_map(|x| x.parse().ok()).collect();
+    Ok(Json(json!({
+        "path": d, "total": total, "items": items,
+        "disk": { "size": nums.first(), "avail": nums.get(1) },
+        "parent": if roots(&st).iter().any(|r| r.canonicalize().map(|r| r == dir).unwrap_or(false)) { None } else { dir.parent().map(|p| p.to_string_lossy().to_string()) },
+    })))
 }

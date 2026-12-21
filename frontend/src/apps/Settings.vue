@@ -34,6 +34,7 @@
             <button v-for="w in walls" :key="w" class="wall" :class="['wp-' + w, { sel: store.settings.wallpaper === w }]" @click="setUi('wallpaper', w)"></button>
           </div>
           <div class="row"><input class="input" v-model.trim="customWall" :placeholder="t('ou URL d’une image (https://…)')" /><button class="btn" :disabled="!customWall" @click="setUi('wallpaper', customWall)">{{ t('Utiliser') }}</button></div>
+          <label class="btn sm" style="align-self: flex-start"><ImagePlus :size="14" />{{ t('Envoyer une image depuis cet appareil') }}<input type="file" accept="image/jpeg,image/png,image/webp" hidden @change="uploadWall" /></label>
         </div>
         <div class="card col">
           <h4>{{ t('Thème') }}</h4>
@@ -42,6 +43,25 @@
           <div class="row wrap">
             <button v-for="c in accents" :key="c" class="swatch" :style="{ background: c }" :class="{ sel: store.settings.accent === c }" @click="setUi('accent', c)"></button>
             <input type="color" :value="store.settings.accent" @change="(e) => setUi('accent', e.target.value)" />
+          </div>
+        </div>
+        <div class="card col">
+          <h4>{{ t('Bureau') }}</h4>
+          <div class="tiny muted">{{ t('Ces réglages sont propres à votre compte.') }}</div>
+          <div class="row wrap">
+            <label v-for="w in widgetList" :key="w.k" class="check"><input type="checkbox" :checked="store.desk.widgets[w.k]" @change="saveDesk({ widgets: { ...store.desk.widgets, [w.k]: $event.target.checked } })" />{{ t(w.n) }}</label>
+          </div>
+          <div class="row wrap small">
+            <span class="muted">{{ t('Taille des icônes') }}</span>
+            <div class="tabs"><button v-for="z in ['s', 'm', 'l']" :key="z" class="tab" :class="{ active: store.desk.iconSize === z }" @click="saveDesk({ iconSize: z })">{{ { s: t('Petites'), m: t('Moyennes'), l: t('Grandes') }[z] }}</button></div>
+            <span class="muted">{{ t('Widgets') }}</span>
+            <div class="tabs"><button v-for="z in ['left', 'right']" :key="z" class="tab" :class="{ active: store.desk.widgetsSide === z }" @click="saveDesk({ widgetsSide: z })">{{ z === 'left' ? t('à gauche') : t('à droite') }}</button></div>
+            <label class="check"><input type="checkbox" :checked="store.desk.labels" @change="saveDesk({ labels: $event.target.checked })" />{{ t('Noms sous les icônes') }}</label>
+          </div>
+          <div class="tiny faint">{{ t('Pour ranger ou masquer des icônes : clic droit sur le bureau › « Personnaliser le bureau ».') }}</div>
+          <div class="row wrap">
+            <button class="btn sm" @click="resetLook">{{ t('Revenir à l’apparence par défaut') }}</button>
+            <button v-if="isAdmin" class="btn sm" @click="setDefaultLook">{{ t('Utiliser mon apparence par défaut pour tous') }}</button>
           </div>
         </div>
       </template>
@@ -176,11 +196,12 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import QRCode from 'qrcode'
-import { Smartphone, BellRing, Link2, ImageUp } from 'lucide-vue-next'
+import { Smartphone, BellRing, Link2, ImageUp, ImagePlus } from 'lucide-vue-next'
 import NotifyPanel from './settings/NotifyPanel.vue'
 import { Settings2, Palette, UserCog, Download, ScrollText, ShieldCheck, RefreshCw, Info, Undo2, Zap, Layers, Github, AlertTriangle, CheckCircle2 } from 'lucide-vue-next'
-import { api, bytes, date } from '../api'
-import { store, toast, toastError, pollJobsSoon, waitJob } from '../store'
+import { api, bytes, date, upload } from '../api'
+import { store, toast, toastError, pollJobsSoon, waitJob, saveDesk } from '../store'
+const widgetList = [{ k: 'clock', n: 'Horloge' }, { k: 'system', n: 'Système' }, { k: 'storage', n: 'Stockage' }, { k: 'network', n: 'Réseau' }]
 import { t, lang, setLang } from '../i18n'
 
 const props = defineProps({ section: String })
@@ -217,10 +238,18 @@ const units = ['nasbyoni-api', 'docker', 'libvirtd', 'smbd', 'nfs-server', 'Netw
 function go(id) { sec.value = id; if (id === 'logs') loadLogs(); if (id === 'update') { loadUc(); if (!upd.value) check() } }
 async function saveHostname() { try { await api.put('/system/hostname', { hostname: hostname.value }); store.hostname = hostname.value; toast(t('Nom enregistré'), 'success') } catch (e) { toastError(e) } }
 async function saveTz() { try { await api.put('/system/timezone', { timezone: tz.value }); toast(t('Fuseau horaire enregistré'), 'success') } catch (e) { toastError(e) } }
-async function setUi(k, v) {
-  store.settings[k] = v
-  if (isAdmin.value) api.put('/system/settings', { [k]: v }).catch(toastError)
+function setUi(k, v) { saveDesk({ [k]: v }) }
+async function setDefaultLook() {
+  const b = { wallpaper: store.settings.wallpaper, theme: store.settings.theme, accent: store.settings.accent }
+  if (String(b.wallpaper).startsWith('/api/auth/wallpaper')) return toast(t('Un fond envoyé depuis l’ordinateur reste personnel : choisissez un fond prédéfini ou une adresse https pour tout le monde.'))
+  try { await api.put('/system/settings', b); store.globalSettings = { ...store.globalSettings, ...b }; toast(t('Apparence par défaut enregistrée'), 'success') } catch (e) { toastError(e) }
 }
+async function uploadWall(ev) {
+  const f = ev.target.files[0]
+  if (!f) return
+  try { const r = await upload('/auth/wallpaper', [f]); saveDesk({ wallpaper: r.url }) } catch (e) { toastError(e) }
+}
+function resetLook() { saveDesk({ wallpaper: null, theme: null, accent: null }); store.settings.wallpaper = store.globalSettings?.wallpaper || 'aurora'; store.settings.theme = store.globalSettings?.theme || 'dark'; store.settings.accent = store.globalSettings?.accent || '#7c5cff' }
 function changeLang(l) { setLang(l); api.put('/auth/prefs', { lang: l }).catch(() => {}); store.user.lang = l }
 async function changePw() { try { await api.post('/auth/password', pw); pw.old = ''; pw.new = ''; toast(t('Mot de passe changé'), 'success') } catch (e) { toastError(e) } }
 async function setup2fa() { try { totp.value = await api.post('/auth/2fa/setup'); qr.value = await QRCode.toDataURL(totp.value.otpauth_url, { margin: 1, width: 360 }) } catch (e) { toastError(e) } }

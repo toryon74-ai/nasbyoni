@@ -44,6 +44,7 @@
         <button class="item" @click="open(appById('settings'))"><Settings :size="16" />{{ t('Paramètres') }}</button>
         <button class="item" @click="toggleLang"><Languages :size="16" />{{ lang === 'fr' ? 'English' : 'Français' }}</button>
         <button class="item" @click="toggleTheme"><SunMoon :size="16" />{{ t('Thème clair / sombre') }}</button>
+        <button class="item" @click="menu = null; editing = true"><Move :size="16" />{{ t('Personnaliser le bureau') }}</button>
         <template v-if="store.user.role === 'admin'">
           <div class="sepl"></div>
           <button class="item" @click="power('reboot')"><RotateCcw :size="16" />{{ t('Redémarrer le NAS') }}</button>
@@ -55,24 +56,31 @@
     </header>
 
     <!-- contenu -->
-    <main class="content">
-      <aside class="widgets">
+    <main class="content" :class="{ 'w-right': store.desk.widgetsSide === 'right' }" @contextmenu.prevent="deskMenu = { x: Math.min($event.clientX, innerW - 240), y: $event.clientY }" @click="deskMenu = null">
+      <aside v-if="anyWidget" class="widgets">
         <Widgets />
       </aside>
       <section class="apps-area">
+        <div v-if="editing" class="editbar glass row between wrap">
+          <span class="small"><Move :size="15" /> {{ t('Glissez les icônes pour les ranger · l’œil masque ou réaffiche une icône') }}</span>
+          <div class="row"><button class="btn sm" @click="resetOrder">{{ t('Ordre par défaut') }}</button><button class="btn sm primary" @click="editing = false">{{ t('Terminé') }}</button></div>
+        </div>
         <div v-if="filteredInstalled.length || !query" class="group">
           <h4 class="gtitle">{{ t('Mes applications') }}</h4>
-          <div class="grid">
-            <button v-for="a in filteredInstalled" :key="a.id" class="tile" @click="openInstalled(a)" @contextmenu.prevent.stop="showCtx($event, a)">
+          <div class="grid" :class="gridClass">
+            <button v-for="a in filteredInstalled" :key="a.id" class="tile" :class="{ hid: isHidden('app:' + a.id), editing }" :draggable="editing"
+              @dragstart="dragKey = 'app:' + a.id" @dragover.prevent @drop.prevent="dropOn('app:' + a.id)"
+              @click="editing ? toggleHidden('app:' + a.id) : openInstalled(a)" @contextmenu.prevent.stop="!editing && showCtx($event, a)">
+              <span v-if="editing" class="eye"><component :is="isHidden('app:' + a.id) ? EyeOff : Eye" :size="14" /></span>
               <div class="app-icon" :style="{ background: '#ffffff18' }">
                 <span class="ini">{{ a.title[0] }}</span>
                 <img v-if="a.icon" :src="a.icon" alt="" @error="(e) => (e.target.style.display = 'none')" />
                 <span class="status" :class="a.status"></span>
               </div>
-              <span v-if="isAdmin" class="more" role="button" :title="t('Options')" @click.stop="showCtx($event, a)"><MoreHorizontal :size="16" /></span>
-              <span class="tname">{{ a.title }}</span>
+              <span v-if="isAdmin && !editing" class="more" role="button" :title="t('Options')" @click.stop="showCtx($event, a)"><MoreHorizontal :size="16" /></span>
+              <span v-if="store.desk.labels" class="tname">{{ a.title }}</span>
             </button>
-            <button v-if="!query && isAdmin" class="tile add" @click="open(appById('store'))">
+            <button v-if="!query && isAdmin && !editing" class="tile add" @click="open(appById('store'))">
               <div class="app-icon plus"><Plus :size="26" /></div>
               <span class="tname">{{ t('Ajouter') }}</span>
             </button>
@@ -80,10 +88,13 @@
         </div>
         <div class="group">
           <h4 class="gtitle">{{ t('Système') }}</h4>
-          <div class="grid">
-            <button v-for="a in filteredSystem" :key="a.id" class="tile" @click="open(a)">
+          <div class="grid" :class="gridClass">
+            <button v-for="a in filteredSystem" :key="a.id" class="tile" :class="{ hid: isHidden('sys:' + a.id), editing }" :draggable="editing"
+              @dragstart="dragKey = 'sys:' + a.id" @dragover.prevent @drop.prevent="dropOn('sys:' + a.id)"
+              @click="editing ? toggleHidden('sys:' + a.id) : open(a)">
+              <span v-if="editing" class="eye"><component :is="isHidden('sys:' + a.id) ? EyeOff : Eye" :size="14" /></span>
               <div class="app-icon" :style="{ background: a.color }"><component :is="a.icon" :size="28" /></div>
-              <span class="tname">{{ t(a.name) }}</span>
+              <span v-if="store.desk.labels" class="tname">{{ t(a.name) }}</span>
             </button>
           </div>
         </div>
@@ -101,6 +112,12 @@
       </button>
     </nav>
 
+    <!-- clic droit sur le bureau -->
+    <div v-if="deskMenu" class="dropdown glass ctx" :style="{ left: deskMenu.x + 'px', top: deskMenu.y + 'px' }" @click.stop>
+      <button class="item" @click="deskMenu = null; editing = true"><Move :size="15" />{{ t('Personnaliser le bureau') }}</button>
+      <button class="item" @click="deskMenu = null; open(appById('settings'), { section: 'look' })"><Palette :size="15" />{{ t('Fond d’écran, thème et widgets') }}</button>
+    </div>
+
     <!-- menu contextuel des apps Docker -->
     <div v-if="ctx" class="dropdown glass ctx" :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }" @click.stop>
       <div class="pad small"><b>{{ ctx.app.title }}</b></div>
@@ -113,11 +130,13 @@
         <button class="item" @click="appAction(ctx.app, 'update')"><Download :size="15" />{{ t('Mettre à jour') }}</button>
         <div class="sep"></div>
         <button class="item" @click="open(innerApps.appSettings, { key: 'app:' + ctx.app.id, app: ctx.app.id, title: t('Réglages — {n}', { n: ctx.app.title }) })"><SlidersHorizontal :size="15" />{{ t('Réglages (variables, dossiers, ports…)') }}</button>
+        <button class="item" @click="open(innerApps.appBackups, { key: 'bk:' + ctx.app.id, app: ctx.app.id, title: t('Sauvegardes et versions — {n}', { n: ctx.app.title }) })"><History :size="15" />{{ t('Sauvegardes, versions et mise à jour auto') }}</button>
         <button class="item" @click="open(appById('docker'), { app: ctx.app.id })"><Container :size="15" />{{ t('Gérer dans Docker') }}</button>
         <button class="item danger-text" @click="uninstall(ctx.app)"><Trash2 :size="15" />{{ t('Désinstaller') }}</button>
       </template>
     </div>
   </div>
+  <Wizard v-if="store.user.role === 'admin' && store.wizardDone === false" />
 </template>
 
 <script setup>
@@ -125,14 +144,15 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   Search, Bell, Settings, Languages, SunMoon, RotateCcw, Power, LogOut, Package, Plus,
   ExternalLink, Play, Square, Download, SlidersHorizontal, Trash2, AppWindow, ArrowUpCircle,
-  MoreHorizontal, Container,
+  MoreHorizontal, Container, History, Move, Eye, EyeOff, Palette,
 } from 'lucide-vue-next'
-import { store, openApp, focus, logout, toast, toastError, startJobsPolling, openContainerApp } from '../store'
+import { store, openApp, focus, logout, toast, toastError, startJobsPolling, openContainerApp, saveDesk } from '../store'
 import { api, appUrl } from '../api'
 import { systemApps, appById, innerApps } from '../apps'
 import { t, lang, setLang } from '../i18n'
 import Window from '../components/Window.vue'
 import Widgets from '../components/Widgets.vue'
+import Wizard from '../components/Wizard.vue'
 
 const query = ref('')
 const menu = ref(null)
@@ -144,8 +164,38 @@ const running = computed(() => store.jobs.filter((j) => j.status === 'running').
 
 const visibleSystem = computed(() => systemApps.filter((a) => !a.admin || isAdmin.value))
 const q = computed(() => query.value.trim().toLowerCase())
-const filteredSystem = computed(() => visibleSystem.value.filter((a) => !q.value || t(a.name).toLowerCase().includes(q.value)))
-const filteredInstalled = computed(() => installed.value.filter((a) => !q.value || a.title.toLowerCase().includes(q.value)))
+const editing = ref(false)
+const deskMenu = ref(null)
+const dragKey = ref(null)
+const innerW = window.innerWidth
+const anyWidget = computed(() => Object.values(store.desk.widgets || {}).some(Boolean))
+const gridClass = computed(() => ['sz-' + (store.desk.iconSize || 'm'), { nolabel: !store.desk.labels }])
+const isHidden = (k) => (store.desk.hidden || []).includes(k)
+const rank = (k, i) => { const p = (store.desk.order || []).indexOf(k); return p < 0 ? 10000 + i : p }
+function arrange(list, prefix) {
+  return list
+    .map((a, i) => ({ a, r: rank(prefix + a.id, i) }))
+    .sort((x, y) => x.r - y.r)
+    .map((x) => x.a)
+    .filter((a) => editing.value || q.value || !isHidden(prefix + a.id))
+}
+const filteredSystem = computed(() => arrange(visibleSystem.value.filter((a) => !q.value || t(a.name).toLowerCase().includes(q.value)), 'sys:'))
+const filteredInstalled = computed(() => arrange(installed.value.filter((a) => !q.value || a.title.toLowerCase().includes(q.value)), 'app:'))
+function toggleHidden(k) {
+  const h = new Set(store.desk.hidden || [])
+  h.has(k) ? h.delete(k) : h.add(k)
+  saveDesk({ hidden: [...h] })
+}
+function dropOn(target) {
+  const from = dragKey.value
+  dragKey.value = null
+  if (!from || from === target || from.slice(0, 4) !== target.slice(0, 4)) return
+  const keys = [...filteredInstalled.value.map((a) => 'app:' + a.id), ...filteredSystem.value.map((a) => 'sys:' + a.id)]
+  const list = keys.filter((k) => k !== from)
+  list.splice(list.indexOf(target) + (keys.indexOf(from) < keys.indexOf(target) ? 1 : 0), 0, from)
+  saveDesk({ order: list })
+}
+function resetOrder() { saveDesk({ order: [], hidden: [] }) }
 
 const open = (a, props) => { menu.value = null; ctx.value = null; openApp(a, props || {}) }
 function openFirst() {
@@ -181,8 +231,7 @@ function toggleLang() {
   api.put('/auth/prefs', { lang: l }).catch(() => {})
 }
 function toggleTheme() {
-  store.settings.theme = store.settings.theme === 'light' ? 'dark' : 'light'
-  if (isAdmin.value) api.put('/system/settings', { theme: store.settings.theme }).catch(() => {})
+  saveDesk({ theme: store.settings.theme === 'light' ? 'dark' : 'light' })
 }
 async function power(action) {
   menu.value = null
@@ -235,6 +284,18 @@ onUnmounted(() => {
 
 .content { flex: 1; min-height: 0; display: flex; gap: 22px; padding: 8px 22px 90px; overflow: auto; }
 .widgets { width: 300px; flex: none; }
+.content.w-right { flex-direction: row-reverse; }
+.editbar { padding: 10px 14px; border-radius: 14px; gap: 10px; }
+.tile.editing { cursor: grab; animation: wiggle .35s ease-in-out infinite alternate; }
+.tile.editing:nth-child(2n) { animation-delay: .15s; }
+@keyframes wiggle { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+.tile.hid { opacity: .35; }
+.tile .eye { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; background: rgba(0,0,0,.5); color: #fff; z-index: 2; }
+.grid.sz-s { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+.grid.sz-s .app-icon { width: 46px; height: 46px; border-radius: 14px; }
+.grid.sz-l { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+.grid.sz-l .app-icon { width: 76px; height: 76px; border-radius: 22px; }
+.grid.nolabel { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
 .apps-area { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px; padding-top: 6px; }
 .gtitle { color: rgba(255,255,255,.75); text-shadow: 0 1px 8px rgba(0,0,0,.4); margin-bottom: 12px; padding-left: 4px; }
 :root.light .gtitle { color: var(--muted); text-shadow: none; }
